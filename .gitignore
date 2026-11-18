@@ -1,0 +1,15 @@
+# Rust build artifacts
+/target/
+/rust/target/
+
+# Flutter and Dart generated artifacts
+**/.dart_tool/
+**/build/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/flutter/ephemeral/
+
+# Editor and operating-system files
+**/.idea/
+*.iml
+.DS_Store

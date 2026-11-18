@@ -1,0 +1,224 @@
+use serde::{Deserialize, Serialize};
+
+use crate::inventory::model::{InstallationScope, InstallationSource};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationId {
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallationIdentity {
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationTarget {
+    pub installation: InstallationIdentity,
+    pub display_name: Option<String>,
+    pub source: Option<InstallationSource>,
+    pub scope: Option<InstallationScope>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationType {
+    Update,
+    Uninstall,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationState {
+    Preparing,
+    AwaitingConfirmation,
+    AwaitingAuthorization,
+    Approved,
+    Running,
+    Completed,
+    Failed,
+    Cancelled,
+    PartiallyCompleted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewStatus {
+    Complete,
+    Incomplete,
+    Unsupported,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PackageChangeKind {
+    Install,
+    Update,
+    Downgrade,
+    Remove,
+    Reinstall,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AffectedPackage {
+    pub package_name: String,
+    pub architecture: Option<String>,
+    pub installed_version: Option<String>,
+    pub proposed_version: Option<String>,
+    pub change: PackageChangeKind,
+    pub is_target: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskSpaceImpact {
+    pub download_bytes: Option<i64>,
+    pub installed_delta_bytes: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationWarningCode {
+    IncompletePreview,
+    MetadataMayBeStale,
+    DependenciesNotResolved,
+    UserDataRetention,
+    SharedFileRisk,
+    HumanReadablePreview,
+    AuthorizationUnavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WarningSeverity {
+    Information,
+    Caution,
+    Critical,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationWarning {
+    pub code: OperationWarningCode,
+    pub severity: WarningSeverity,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthorizationRequirement {
+    NotRequired,
+    PolkitRequired,
+    PolkitUnavailable,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfirmationStatus {
+    NotApplicable,
+    Pending,
+    Confirmed,
+    Rejected,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationProgress {
+    pub completed: Option<u64>,
+    pub total: Option<u64>,
+    pub percent: Option<u8>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationOutcome {
+    Succeeded,
+    Failed,
+    Cancelled,
+    Partial,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationErrorCode {
+    InvalidTarget,
+    DuplicateOperation,
+    NoActionNeeded,
+    PreviewUnsupported,
+    PreviewIncomplete,
+    PreviewFailed,
+    DependencyResolutionFailed,
+    BackendUnavailable,
+    InvalidStateTransition,
+    PersistenceFailed,
+    AuthorizationUnavailable,
+    ExecutionDisabled,
+    CancellationUnsupported,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationError {
+    pub code: OperationErrorCode,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationResult {
+    pub outcome: OperationOutcome,
+    pub completed_at_epoch_ms: Option<u64>,
+    pub message: Option<String>,
+    pub error: Option<OperationError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationPreview {
+    pub operation_id: OperationId,
+    pub operation_type: OperationType,
+    pub target: OperationTarget,
+    pub state: OperationState,
+    pub preview_status: PreviewStatus,
+    pub affected_packages: Vec<AffectedPackage>,
+    pub dependencies_added: Vec<AffectedPackage>,
+    pub dependencies_removed: Vec<AffectedPackage>,
+    pub dependency_effects_complete: bool,
+    pub disk_space_impact: Option<DiskSpaceImpact>,
+    pub warnings: Vec<OperationWarning>,
+    pub authorization_requirement: AuthorizationRequirement,
+    pub confirmation_status: ConfirmationStatus,
+    pub progress: Option<OperationProgress>,
+    pub result: Option<OperationResult>,
+    pub error: Option<OperationError>,
+    #[serde(skip)]
+    pub preview_text: Option<String>,
+    pub started_at_epoch_ms: Option<u64>,
+    pub completed_at_epoch_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationHistoryEntry {
+    pub operation_id: OperationId,
+    pub operation_type: OperationType,
+    pub target_installation: InstallationIdentity,
+    pub target_display_name: Option<String>,
+    pub source: Option<InstallationSource>,
+    pub scope: Option<InstallationScope>,
+    pub state: OperationState,
+    pub started_at_epoch_ms: Option<u64>,
+    pub completed_at_epoch_ms: Option<u64>,
+    pub outcome: Option<OperationOutcome>,
+    pub error: Option<OperationError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationCommandResult {
+    pub operation_id: OperationId,
+    pub state: Option<OperationState>,
+    pub error: Option<OperationError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationHistorySnapshot {
+    pub entries: Vec<OperationHistoryEntry>,
+    pub error: Option<OperationError>,
+}
