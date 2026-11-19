@@ -16,45 +16,49 @@ use crate::inventory::updates::{
     BackendUpdateResult, UpdateAvailability, UpdateErrorCode, UpdateRecord,
 };
 
-const SNAP_SOCKET: &str = "/run/snapd.socket";
+pub(crate) const SNAP_SOCKET: &str = "/run/snapd.socket";
 const SNAP_TIMEOUT: Duration = Duration::from_secs(8);
-const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
-struct SnapEnvelope {
+pub(crate) struct SnapEnvelope {
     #[serde(default, rename = "status-code")]
-    status_code: u16,
-    result: Value,
+    pub status_code: u16,
+    pub result: Value,
 }
 
 #[derive(Debug, Deserialize)]
-struct SnapRecord {
-    name: String,
+pub(crate) struct SnapRecord {
+    pub name: String,
     #[serde(default)]
-    title: Option<String>,
+    pub id: Option<String>,
     #[serde(default)]
-    version: Option<String>,
+    pub title: Option<String>,
     #[serde(default)]
-    status: Option<String>,
+    pub version: Option<String>,
+    #[serde(default)]
+    pub revision: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
     #[serde(default, rename = "type")]
-    snap_type: Option<String>,
+    pub snap_type: Option<String>,
     #[serde(default)]
-    apps: Vec<SnapApp>,
+    pub apps: Vec<SnapApp>,
     #[serde(default)]
-    architecture: Option<String>,
+    pub architecture: Option<String>,
     #[serde(default, rename = "tracking-channel")]
-    tracking_channel: Option<String>,
+    pub tracking_channel: Option<String>,
     #[serde(default, rename = "mount-dir")]
-    mount_dir: Option<String>,
+    pub mount_dir: Option<String>,
     #[serde(default)]
-    publisher: Option<Value>,
+    pub publisher: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
-struct SnapApp {
-    name: String,
+pub(crate) struct SnapApp {
+    pub name: String,
     #[serde(default, rename = "common-id")]
-    common_id: Option<String>,
+    pub common_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +66,8 @@ struct SnapUpdateCandidate {
     name: String,
     #[serde(default)]
     version: Option<String>,
+    #[serde(default)]
+    revision: Option<String>,
 }
 
 pub(crate) async fn discover() -> BackendResult {
@@ -137,7 +143,9 @@ pub(crate) async fn discover() -> BackendResult {
                 ApplicationMetadata {
                     application_identifier: Some(app_id),
                     package_name: Some(snap.name.clone()),
+                    backend_identity: nonempty(snap.id.clone()),
                     version: nonempty(snap.version.clone()),
+                    revision: nonempty(snap.revision.clone()),
                     architecture: nonempty(snap.architecture.clone()),
                     installation_location: nonempty(snap.mount_dir.clone()),
                     publisher: publisher.clone(),
@@ -349,16 +357,17 @@ fn update_record_for_application(
         .iter()
         .find(|candidate| candidate.name == package_name)
     {
-        Some(candidate) => (
-            record(
+        Some(candidate) => {
+            let mut update = record(
                 application,
                 UpdateAvailability::Available,
                 nonempty(candidate.version.clone()),
                 None,
                 None,
-            ),
-            false,
-        ),
+            );
+            update.available_revision = nonempty(candidate.revision.clone());
+            (update, false)
+        }
         None => (
             record(application, UpdateAvailability::UpToDate, None, None, None),
             false,
@@ -367,9 +376,50 @@ fn update_record_for_application(
 }
 
 #[derive(Debug)]
-enum SnapRequestError {
+pub(crate) enum SnapRequestError {
     Unavailable(String),
     Failed(String),
+}
+
+pub(crate) struct SnapdResponse {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone)]
+pub(crate) struct SnapdClient {
+    socket_path: String,
+}
+
+impl SnapdClient {
+    pub(crate) fn system() -> Self {
+        Self {
+            socket_path: SNAP_SOCKET.to_owned(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_socket(socket_path: String) -> Self {
+        Self { socket_path }
+    }
+
+    pub(crate) async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        allow_interaction: bool,
+    ) -> Result<SnapdResponse, SnapRequestError> {
+        snapd_request_on(
+            &self.socket_path,
+            method,
+            path,
+            body,
+            allow_interaction,
+            SNAP_TIMEOUT,
+        )
+        .await
+    }
 }
 
 async fn request_enabled_snaps() -> Result<Vec<u8>, SnapRequestError> {
@@ -377,8 +427,47 @@ async fn request_enabled_snaps() -> Result<Vec<u8>, SnapRequestError> {
 }
 
 async fn request(path: &str) -> Result<Vec<u8>, SnapRequestError> {
-    timeout(SNAP_TIMEOUT, async {
-        let mut stream = match UnixStream::connect(SNAP_SOCKET).await {
+    let response = snapd_request("GET", path, None, false).await?;
+    if !(200..300).contains(&response.status) {
+        return Err(SnapRequestError::Failed(format!(
+            "snapd HTTP request failed with status {}",
+            response.status
+        )));
+    }
+    Ok(response.body)
+}
+
+pub(crate) async fn snapd_request(
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+    allow_interaction: bool,
+) -> Result<SnapdResponse, SnapRequestError> {
+    SnapdClient::system()
+        .request(method, path, body, allow_interaction)
+        .await
+}
+
+async fn snapd_request_on(
+    socket_path: &str,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+    allow_interaction: bool,
+    request_timeout: Duration,
+) -> Result<SnapdResponse, SnapRequestError> {
+    if !matches!(method, "GET" | "POST")
+        || !path.starts_with("/v2/")
+        || path
+            .bytes()
+            .any(|byte| matches!(byte, b'\r' | b'\n' | b' '))
+    {
+        return Err(SnapRequestError::Failed(
+            "invalid snapd HTTP request target".to_owned(),
+        ));
+    }
+    timeout(request_timeout, async {
+        let mut stream = match UnixStream::connect(socket_path).await {
             Ok(stream) => stream,
             Err(error)
                 if matches!(
@@ -397,13 +486,27 @@ async fn request(path: &str) -> Result<Vec<u8>, SnapRequestError> {
             }
         };
 
+        let mut request =
+            format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+        if allow_interaction {
+            request.push_str("X-Allow-Interaction: true\r\n");
+        }
+        if let Some(body) = body {
+            request.push_str(&format!(
+                "Content-Type: application/json\r\nContent-Length: {}\r\n",
+                body.len()
+            ));
+        }
+        request.push_str("\r\n");
         stream
-            .write_all(
-                format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-                    .as_bytes(),
-            )
+            .write_all(request.as_bytes())
             .await
             .map_err(|error| SnapRequestError::Failed(format!("could not query snapd: {error}")))?;
+        if let Some(body) = body {
+            stream.write_all(body).await.map_err(|error| {
+                SnapRequestError::Failed(format!("could not query snapd: {error}"))
+            })?;
+        }
 
         let mut response = Vec::new();
         stream
@@ -418,13 +521,83 @@ async fn request(path: &str) -> Result<Vec<u8>, SnapRequestError> {
                 "snapd response exceeded the 16 MiB safety limit".to_owned(),
             ));
         }
-        parse_http_response(&response)
+        parse_http_response_full(&response)
     })
     .await
     .map_err(|_| SnapRequestError::Failed("snapd request timed out".to_owned()))?
 }
 
+pub(crate) async fn installed_snap(name: &str) -> Result<Option<SnapRecord>, SnapRequestError> {
+    installed_snap_with_client(name, &SnapdClient::system()).await
+}
+
+pub(crate) async fn installed_snap_with_client(
+    name: &str,
+    client: &SnapdClient,
+) -> Result<Option<SnapRecord>, SnapRequestError> {
+    if !valid_snap_name(name) {
+        return Err(SnapRequestError::Failed(
+            "Snap name contains invalid characters.".to_owned(),
+        ));
+    }
+    let response = client
+        .request("GET", &format!("/v2/snaps/{name}"), None, false)
+        .await?;
+    let envelope: SnapEnvelope = serde_json::from_slice(&response.body).map_err(|error| {
+        SnapRequestError::Failed(format!("snapd returned invalid JSON: {error}"))
+    })?;
+    if response.status == 404 || envelope.status_code == 404 {
+        return Ok(None);
+    }
+    if !(200..300).contains(&response.status) || !(200..300).contains(&envelope.status_code) {
+        return Err(SnapRequestError::Failed(format!(
+            "snapd returned HTTP/API status {}/{}: {}",
+            response.status,
+            envelope.status_code,
+            api_error_message(&envelope.result)
+        )));
+    }
+    serde_json::from_value(envelope.result)
+        .map(Some)
+        .map_err(|error| {
+            SnapRequestError::Failed(format!("snapd returned an invalid snap: {error}"))
+        })
+}
+
+fn valid_snap_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 40
+        && name.as_bytes()[0].is_ascii_lowercase()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+fn api_error_message(result: &Value) -> String {
+    result
+        .get("message")
+        .and_then(Value::as_str)
+        .filter(|message| !message.trim().is_empty())
+        .unwrap_or("no structured error message")
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(500)
+        .collect()
+}
+
+#[cfg(test)]
 fn parse_http_response(response: &[u8]) -> Result<Vec<u8>, SnapRequestError> {
+    let response = parse_http_response_full(response)?;
+    if !(200..300).contains(&response.status) {
+        return Err(SnapRequestError::Failed(format!(
+            "snapd HTTP request failed with status {}",
+            response.status
+        )));
+    }
+    Ok(response.body)
+}
+
+fn parse_http_response_full(response: &[u8]) -> Result<SnapdResponse, SnapRequestError> {
     let separator = response
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -438,21 +611,16 @@ fn parse_http_response(response: &[u8]) -> Result<Vec<u8>, SnapRequestError> {
         .ok_or_else(|| {
             SnapRequestError::Failed("snapd returned malformed HTTP status".to_owned())
         })?;
-    if !(200..300).contains(&status) {
-        return Err(SnapRequestError::Failed(format!(
-            "snapd HTTP request failed with status {status}"
-        )));
-    }
-
     let body = &response[separator + 4..];
-    if headers.lines().any(|line| {
+    let body = if headers.lines().any(|line| {
         line.to_ascii_lowercase()
             .starts_with("transfer-encoding: chunked")
     }) {
         decode_chunked(body)
     } else {
         Ok(body.to_vec())
-    }
+    }?;
+    Ok(SnapdResponse { status, body })
 }
 
 fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, SnapRequestError> {
@@ -532,6 +700,152 @@ mod tests {
     }
 
     #[test]
+    fn preserves_http_status_for_operation_error_handling() {
+        let response = b"HTTP/1.1 409 Conflict\r\nContent-Length: 2\r\n\r\n{}";
+        let parsed = parse_http_response_full(response).expect("valid HTTP response");
+        assert_eq!(parsed.status, 409);
+        assert_eq!(parsed.body, b"{}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn sends_interaction_header_and_single_snap_json_body() {
+        use tokio::net::UnixListener;
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "steward-snapd-test-{}-{unique:x}.sock",
+            std::process::id()
+        ));
+        let listener = UnixListener::bind(&path).expect("test Unix socket");
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("test request");
+            let mut request = Vec::new();
+            let mut buffer = [0; 512];
+            loop {
+                let count = stream.read(&mut buffer).await.expect("read request");
+                assert_ne!(count, 0, "client closed before sending the request");
+                request.extend_from_slice(&buffer[..count]);
+                let Some(header_end) = request.windows(4).position(|bytes| bytes == b"\r\n\r\n")
+                else {
+                    continue;
+                };
+                let headers = String::from_utf8_lossy(&request[..header_end]);
+                let body_length = headers
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length: ")
+                            .and_then(|length| length.parse::<usize>().ok())
+                    })
+                    .unwrap_or_default();
+                if request.len() >= header_end + 4 + body_length {
+                    break;
+                }
+            }
+            let request_text = String::from_utf8_lossy(&request);
+            assert!(request_text.starts_with("POST /v2/snaps/example HTTP/1.1"));
+            assert!(request_text.contains("X-Allow-Interaction: true"));
+            assert!(request_text.ends_with(r#"{"action":"refresh"}"#));
+            let response_body = br#"{"type":"async","status-code":202,"change":"42"}"#;
+            let response = format!(
+                "HTTP/1.1 202 Accepted\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                response_body.len()
+            );
+            stream
+                .write_all(response.as_bytes())
+                .await
+                .expect("write response headers");
+            stream
+                .write_all(response_body)
+                .await
+                .expect("write response body");
+            stream.shutdown().await.expect("close response");
+        });
+
+        let body = br#"{"action":"refresh"}"#;
+        let response = snapd_request_on(
+            path.to_str().expect("socket path"),
+            "POST",
+            "/v2/snaps/example",
+            Some(body),
+            true,
+            Duration::from_secs(2),
+        )
+        .await
+        .expect("snapd response");
+        assert_eq!(response.status, 202);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&response.body).expect("JSON response")["change"],
+            "42"
+        );
+        server.await.expect("test server");
+        std::fs::remove_file(path).expect("remove test socket");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn reports_snapd_connection_failure() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "steward-snapd-missing-{}-{unique:x}.sock",
+            std::process::id()
+        ));
+        let result = snapd_request_on(
+            path.to_str().expect("socket path"),
+            "GET",
+            "/v2/snaps?select=enabled",
+            None,
+            false,
+            Duration::from_secs(1),
+        )
+        .await;
+        assert!(matches!(result, Err(SnapRequestError::Unavailable(_))));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn times_out_when_snapd_stops_responding() {
+        use tokio::net::UnixListener;
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "steward-snapd-timeout-{}-{unique:x}.sock",
+            std::process::id()
+        ));
+        let listener = UnixListener::bind(&path).expect("test Unix socket");
+        let server = tokio::spawn(async move {
+            let (_stream, _) = listener.accept().await.expect("test request");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        });
+
+        let result = snapd_request_on(
+            path.to_str().expect("socket path"),
+            "GET",
+            "/v2/snaps?select=enabled",
+            None,
+            false,
+            Duration::from_millis(10),
+        )
+        .await;
+        assert!(matches!(
+            result,
+            Err(SnapRequestError::Failed(message)) if message.contains("timed out")
+        ));
+        server.await.expect("test server");
+        std::fs::remove_file(path).expect("remove test socket");
+    }
+
+    #[test]
     fn preserves_missing_snap_metadata() {
         let snap: SnapRecord = serde_json::from_str(
             r#"{"name":"example","type":"app","status":"active","apps":[{"name":"example"}]}"#,
@@ -549,6 +863,7 @@ mod tests {
         let candidates = vec![SnapUpdateCandidate {
             name: "example".to_owned(),
             version: Some("2.0".to_owned()),
+            revision: Some("22".to_owned()),
         }];
 
         let (first_result, _) = update_record_for_application(&first, &candidates);

@@ -35,6 +35,18 @@ pub async fn preview_operation(
                     display_name: None,
                     source: None,
                     scope: None,
+                    application_identifier: None,
+                    architecture: None,
+                    branch: None,
+                    origin: None,
+                    backend_identity: None,
+                    installed_version: None,
+                    installed_revision: None,
+                    installed_commit: None,
+                    proposed_version: None,
+                    proposed_revision: None,
+                    proposed_commit: None,
+                    preview_fingerprint: None,
                 },
                 AuthorizationRequirement::Unknown,
                 error.code,
@@ -81,18 +93,10 @@ pub async fn preview_operation(
         },
         OperationType::Uninstall => match &application.source {
             InstallationSource::Rpm => preview_dnf5(preview, &application, None).await,
-            InstallationSource::Flatpak => unsupported_preview(
-                preview,
-                "Flatpak does not expose a read-only transaction-plan interface. Its --no-deploy option writes downloads to the local cache.",
-                OperationWarningCode::UserDataRetention,
-                "Flatpak uninstall must preserve application data; --delete-data is not used.",
-            ),
-            InstallationSource::Snap => unsupported_preview(
-                preview,
-                "snapd does not expose a read-only removal plan for an installed Snap.",
-                OperationWarningCode::UserDataRetention,
-                "Snap removal normally creates a restorable data snapshot; --purge is not used.",
-            ),
+            InstallationSource::Flatpak => {
+                super::flatpak::build_preview(preview, &application, None).await
+            }
+            InstallationSource::Snap => super::snap::build_preview(preview, &application, None).await,
             InstallationSource::AppImage => unsupported_preview(
                 preview,
                 "AppImage removal is unsupported until managed ownership of the launcher, binary, and shared references can be proven.",
@@ -112,8 +116,11 @@ async fn preview_update(
     match &update.status {
         UpdateAvailability::Available => match &application.source {
             InstallationSource::Rpm => preview_dnf5(preview, application, Some(update)).await,
-            InstallationSource::Flatpak | InstallationSource::Snap => {
-                incomplete_candidate_preview(preview, update)
+            InstallationSource::Flatpak => {
+                super::flatpak::build_preview(preview, application, Some(update)).await
+            }
+            InstallationSource::Snap => {
+                super::snap::build_preview(preview, application, Some(update)).await
             }
             InstallationSource::AppImage => unsupported_preview(
                 preview,
@@ -157,6 +164,7 @@ async fn preview_update(
     }
 }
 
+#[cfg(test)]
 fn incomplete_candidate_preview(
     mut preview: OperationPreview,
     update: &UpdateRecord,
@@ -467,7 +475,7 @@ fn parse_size_bytes(value: &str, unit: &str) -> Option<i64> {
     (bytes <= i64::MAX as f64).then_some(bytes as i64)
 }
 
-fn resolve_installation<'a>(
+pub(crate) fn resolve_installation<'a>(
     inventory: &'a crate::inventory::InventorySnapshot,
     installation_id: &str,
 ) -> Result<&'a InstalledApplication, OperationError> {
@@ -501,16 +509,28 @@ fn command_output(stdout: &[u8], stderr: &[u8]) -> String {
     combined.chars().take(MAX_PREVIEW_TEXT_CHARS).collect()
 }
 
-fn target_from_application(application: &InstalledApplication) -> OperationTarget {
+pub(crate) fn target_from_application(application: &InstalledApplication) -> OperationTarget {
     OperationTarget {
         installation: super::installation_identity(application.installation_id.clone()),
         display_name: Some(application.display_name.clone()),
         source: Some(application.source.clone()),
         scope: Some(application.scope.clone()),
+        application_identifier: application.application_identifier.clone(),
+        architecture: application.architecture.clone(),
+        branch: application.branch.clone(),
+        origin: application.origin.clone(),
+        backend_identity: application.backend_identity.clone(),
+        installed_version: application.version.clone(),
+        installed_revision: application.revision.clone(),
+        installed_commit: None,
+        proposed_version: None,
+        proposed_revision: None,
+        proposed_commit: None,
+        preview_fingerprint: None,
     }
 }
 
-fn authorization_for(application: &InstalledApplication) -> AuthorizationRequirement {
+pub(crate) fn authorization_for(application: &InstalledApplication) -> AuthorizationRequirement {
     match (&application.source, &application.scope) {
         (InstallationSource::Rpm, InstallationScope::System) => {
             AuthorizationRequirement::PolkitUnavailable
@@ -527,7 +547,7 @@ fn authorization_for(application: &InstalledApplication) -> AuthorizationRequire
     }
 }
 
-fn empty_preview(
+pub(crate) fn empty_preview(
     operation_id: super::model::OperationId,
     operation_type: OperationType,
     target: OperationTarget,
@@ -550,6 +570,7 @@ fn empty_preview(
         progress: None,
         result: None,
         error: None,
+        snap_change_id: None,
         preview_text: None,
         started_at_epoch_ms: super::timestamp_epoch_ms(),
         completed_at_epoch_ms: None,
@@ -578,7 +599,7 @@ fn failed_preview(
     )
 }
 
-fn failed_preview_from(
+pub(crate) fn failed_preview_from(
     mut preview: OperationPreview,
     code: OperationErrorCode,
     message: &str,
@@ -622,7 +643,7 @@ fn unsupported_preview(
     preview
 }
 
-fn warning(
+pub(crate) fn warning(
     code: OperationWarningCode,
     severity: WarningSeverity,
     message: &str,
@@ -813,6 +834,8 @@ Operation aborted by the user.
             scope: application.scope.clone(),
             installed_version: Some("1.0".to_owned()),
             available_version: Some("2.0".to_owned()),
+            available_revision: None,
+            available_commit: Some("a".repeat(64)),
             architecture: Some("x86_64".to_owned()),
             available_origin: Some("flathub".to_owned()),
             target_kind: UpdateTargetKind::Application,

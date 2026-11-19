@@ -71,8 +71,10 @@ impl OperationStore {
                 "SELECT EXISTS(
                     SELECT 1 FROM operations
                     WHERE target_installation_id = ?1
-                      AND state IN ('preparing', 'awaiting_confirmation',
-                                    'awaiting_authorization', 'approved', 'running')
+                      AND state IN ('preparing', 'validating_target', 'preview_ready',
+                                    'awaiting_confirmation', 'awaiting_authorization',
+                                    'approved', 'running', 'verifying_result',
+                                    'partially_completed')
                  )",
                 [&preview.target.installation.value],
                 |row| row.get(0),
@@ -120,6 +122,21 @@ impl OperationStore {
                 ],
             )
             .map_err(sqlite_error)?;
+        transaction
+            .execute(
+                "INSERT INTO operation_events (operation_id, state, recorded_at_epoch_ms, message)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    preview.operation_id.value,
+                    enum_value(&preview.state)?,
+                    to_sqlite_timestamp(preview.started_at_epoch_ms),
+                    preview
+                        .progress
+                        .as_ref()
+                        .map(|progress| progress.message.as_str()),
+                ],
+            )
+            .map_err(sqlite_error)?;
         transaction.commit().map_err(sqlite_error)?;
         Ok(preview.clone())
     }
@@ -147,11 +164,147 @@ impl OperationStore {
                 ))
             }
         }
+        let expected_state = preview.state.clone();
         preview.state = OperationState::Cancelled;
         preview.confirmation_status = ConfirmationStatus::Cancelled;
         preview.completed_at_epoch_ms = super::timestamp_epoch_ms();
         preview.result = Some(super::cancelled_result());
-        self.update_preview(&preview)?;
+        self.update_preview(&preview, &expected_state)?;
+        Ok(preview)
+    }
+
+    pub(crate) fn get(&self, operation_id: &str) -> Result<OperationPreview, OperationError> {
+        self.load_preview(operation_id)
+    }
+
+    pub(crate) fn begin_execution(
+        &mut self,
+        operation_id: &str,
+    ) -> Result<OperationPreview, OperationError> {
+        let mut preview = self.load_preview(operation_id)?;
+        if !matches!(
+            preview.state,
+            OperationState::Approved | OperationState::AwaitingAuthorization
+        ) || preview.confirmation_status != ConfirmationStatus::Confirmed
+            || preview.preview_status == PreviewStatus::Unsupported
+        {
+            return Err(invalid_transition(
+                "Only a confirmed, supported operation preview can be executed.",
+            ));
+        }
+        let expected_state = preview.state.clone();
+        preview.state = OperationState::Running;
+        preview.progress = Some(super::progress("Starting package transaction."));
+        self.update_preview(&preview, &expected_state)?;
+        Ok(preview)
+    }
+
+    pub(crate) fn fail_pending(
+        &mut self,
+        operation_id: &str,
+        code: OperationErrorCode,
+        message: &str,
+    ) -> Result<OperationPreview, OperationError> {
+        let mut preview = self.load_preview(operation_id)?;
+        let expected_state = preview.state.clone();
+        if !matches!(
+            expected_state,
+            OperationState::AwaitingConfirmation
+                | OperationState::AwaitingAuthorization
+                | OperationState::Approved
+        ) {
+            return Err(invalid_transition(
+                "Only a pending operation can be invalidated before execution.",
+            ));
+        }
+        let error = OperationError {
+            code,
+            message: message.to_owned(),
+        };
+        preview.state = OperationState::Failed;
+        preview.error = Some(error.clone());
+        preview.completed_at_epoch_ms = super::timestamp_epoch_ms();
+        preview.result = Some(super::model::OperationResult {
+            outcome: super::model::OperationOutcome::Failed,
+            completed_at_epoch_ms: preview.completed_at_epoch_ms,
+            message: Some(message.to_owned()),
+            error: Some(error),
+        });
+        self.update_preview(&preview, &expected_state)?;
+        Ok(preview)
+    }
+
+    pub(crate) fn update_progress(
+        &mut self,
+        operation_id: &str,
+        progress: super::model::OperationProgress,
+    ) -> Result<(), OperationError> {
+        let mut preview = self.load_preview(operation_id)?;
+        if preview.state != OperationState::Running {
+            return Err(invalid_transition("Progress requires a running operation."));
+        }
+        preview.progress = Some(progress);
+        self.update_preview(&preview, &OperationState::Running)
+    }
+
+    pub(crate) fn resume_for_reconciliation(
+        &mut self,
+        operation_id: &str,
+    ) -> Result<OperationPreview, OperationError> {
+        let mut preview = self.load_preview(operation_id)?;
+        match preview.state {
+            OperationState::Running => return Ok(preview),
+            OperationState::PartiallyCompleted => {}
+            _ => {
+                return Err(invalid_transition(
+                    "Only an unfinished operation can be reconciled.",
+                ));
+            }
+        }
+        let expected_state = preview.state.clone();
+        preview.state = OperationState::Running;
+        preview.completed_at_epoch_ms = None;
+        preview.result = None;
+        preview.error = None;
+        preview.progress = Some(super::progress("Reconciling the saved snapd change."));
+        self.update_preview(&preview, &expected_state)?;
+        Ok(preview)
+    }
+
+    pub(crate) fn set_snap_change_id(
+        &mut self,
+        operation_id: &str,
+        change_id: String,
+    ) -> Result<(), OperationError> {
+        let mut preview = self.load_preview(operation_id)?;
+        if preview.state != OperationState::Running {
+            return Err(invalid_transition(
+                "A snapd change ID can only be recorded for a running operation.",
+            ));
+        }
+        preview.snap_change_id = Some(change_id);
+        preview.progress = Some(super::progress(
+            "snapd accepted the request; monitoring its change.",
+        ));
+        self.update_preview(&preview, &OperationState::Running)
+    }
+
+    pub(crate) fn finish(
+        &mut self,
+        mut preview: OperationPreview,
+    ) -> Result<OperationPreview, OperationError> {
+        preview.progress = None;
+        self.update_preview(&preview, &OperationState::VerifyingResult)?;
+        Ok(preview)
+    }
+
+    pub(crate) fn begin_verification(
+        &mut self,
+        mut preview: OperationPreview,
+    ) -> Result<OperationPreview, OperationError> {
+        preview.state = OperationState::VerifyingResult;
+        preview.progress = Some(super::progress("Verifying installed package state."));
+        self.update_preview(&preview, &OperationState::Running)?;
         Ok(preview)
     }
 
@@ -180,7 +333,7 @@ impl OperationStore {
                 });
             }
         };
-        self.update_preview(&preview)?;
+        self.update_preview(&preview, &OperationState::AwaitingConfirmation)?;
         Ok(preview)
     }
 
@@ -241,15 +394,22 @@ impl OperationStore {
             .and_then(|serialized| serde_json::from_str(&serialized).map_err(json_error))
     }
 
-    fn update_preview(&mut self, preview: &OperationPreview) -> Result<(), OperationError> {
+    fn update_preview(
+        &mut self,
+        preview: &OperationPreview,
+        expected_state: &OperationState,
+    ) -> Result<(), OperationError> {
         let preview_json = serde_json::to_string(preview).map_err(json_error)?;
-        let changed = self
+        let transaction = self
             .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(sqlite_error)?;
+        let changed = transaction
             .execute(
                 "UPDATE operations SET state = ?2, preview_status = ?3,
                     completed_at_epoch_ms = ?4, outcome = ?5,
                     error_code = ?6, error_message = ?7, preview_json = ?8
-                 WHERE operation_id = ?1",
+                 WHERE operation_id = ?1 AND state = ?9",
                 params![
                     preview.operation_id.value,
                     enum_value(&preview.state)?,
@@ -267,15 +427,33 @@ impl OperationStore {
                         .transpose()?,
                     preview.error.as_ref().map(|error| error.message.as_str()),
                     preview_json,
+                    enum_value(expected_state)?,
                 ],
             )
             .map_err(sqlite_error)?;
         if changed != 1 {
             return Err(OperationError {
-                code: OperationErrorCode::InvalidTarget,
-                message: "Operation ID was not found in local history.".to_owned(),
+                code: OperationErrorCode::InvalidStateTransition,
+                message: "Operation state changed unexpectedly; the transition was rejected."
+                    .to_owned(),
             });
         }
+        transaction
+            .execute(
+                "INSERT INTO operation_events (operation_id, state, recorded_at_epoch_ms, message)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    preview.operation_id.value,
+                    enum_value(&preview.state)?,
+                    to_sqlite_timestamp(super::timestamp_epoch_ms()),
+                    preview
+                        .progress
+                        .as_ref()
+                        .map(|progress| progress.message.as_str()),
+                ],
+            )
+            .map_err(sqlite_error)?;
+        transaction.commit().map_err(sqlite_error)?;
         Ok(())
     }
 }
@@ -288,9 +466,21 @@ fn migrate(connection: &Connection) -> Result<(), OperationError> {
         0 => {
             let migration = include_str!("../../migrations/0001_operations.sql");
             let batch = format!("BEGIN IMMEDIATE;\n{migration}\nPRAGMA user_version = 1;\nCOMMIT;");
+            connection.execute_batch(&batch).map_err(sqlite_error)?;
+            migrate(connection)
+        }
+        1 => {
+            let migration = include_str!("../../migrations/0002_operation_execution_states.sql");
+            let batch = format!("BEGIN IMMEDIATE;\n{migration}\nPRAGMA user_version = 2;\nCOMMIT;");
+            connection.execute_batch(&batch).map_err(sqlite_error)?;
+            migrate(connection)
+        }
+        2 => {
+            let migration = include_str!("../../migrations/0003_operation_events.sql");
+            let batch = format!("BEGIN IMMEDIATE;\n{migration}\nPRAGMA user_version = 3;\nCOMMIT;");
             connection.execute_batch(&batch).map_err(sqlite_error)
         }
-        1 => Ok(()),
+        3 => Ok(()),
         _ => Err(persistence_error(format!(
             "Database schema version {version} is newer than this application."
         ))),
@@ -405,6 +595,18 @@ mod tests {
                 display_name: Some("Example".to_owned()),
                 source: Some(InstallationSource::Rpm),
                 scope: Some(InstallationScope::System),
+                application_identifier: Some("org.example.App".to_owned()),
+                architecture: Some("x86_64".to_owned()),
+                branch: None,
+                origin: None,
+                backend_identity: None,
+                installed_version: Some("1.0".to_owned()),
+                installed_revision: None,
+                installed_commit: None,
+                proposed_version: None,
+                proposed_revision: None,
+                proposed_commit: None,
+                preview_fingerprint: None,
             },
             state,
             preview_status: PreviewStatus::Incomplete,
@@ -419,6 +621,7 @@ mod tests {
             progress: None,
             result: None,
             error: None,
+            snap_change_id: None,
             preview_text: Some("not persisted".to_owned()),
             started_at_epoch_ms: Some(123),
             completed_at_epoch_ms: None,
@@ -458,6 +661,51 @@ mod tests {
             None
         );
         assert_eq!(store.history(10).expect("history").len(), 1);
+        drop(store);
+        clean_database(&path);
+    }
+
+    #[test]
+    fn snap_change_id_survives_reopen_for_restart_reconciliation() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        let mut snap_preview = preview("snap-operation", OperationState::AwaitingConfirmation);
+        snap_preview.target.source = Some(InstallationSource::Snap);
+        snap_preview.target.installation.value = "snap:example".to_owned();
+        store.persist_preview(&snap_preview).expect("Snap preview");
+        store.confirm("snap-operation").expect("confirmation");
+        store
+            .begin_execution("snap-operation")
+            .expect("running operation");
+        store
+            .set_snap_change_id("snap-operation", "42".to_owned())
+            .expect("persist change ID");
+        drop(store);
+
+        let store = OperationStore::open(&path).expect("reopened SQLite database");
+        let recovered = store.get("snap-operation").expect("persisted operation");
+        assert_eq!(recovered.state, OperationState::Running);
+        assert_eq!(recovered.snap_change_id.as_deref(), Some("42"));
+        drop(store);
+        clean_database(&path);
+    }
+
+    #[test]
+    fn snap_operations_share_the_canonical_snap_target_for_duplicate_guard() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        let mut first = preview("snap-operation-one", OperationState::AwaitingConfirmation);
+        first.target.source = Some(InstallationSource::Snap);
+        first.target.installation.value = "snap:example".to_owned();
+        let mut second = preview("snap-operation-two", OperationState::AwaitingConfirmation);
+        second.target.source = Some(InstallationSource::Snap);
+        second.target.installation.value = "snap:example".to_owned();
+
+        store.persist_preview(&first).expect("first Snap preview");
+        let duplicate = store
+            .persist_preview(&second)
+            .expect_err("same Snap cannot have parallel operations");
+        assert_eq!(duplicate.code, OperationErrorCode::DuplicateOperation);
         drop(store);
         clean_database(&path);
     }
@@ -506,6 +754,72 @@ mod tests {
                 .state,
             OperationState::AwaitingConfirmation
         );
+
+        drop(store);
+        clean_database(&path);
+    }
+
+    #[test]
+    fn execution_transitions_are_persisted_and_cannot_be_started_twice() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        let mut pending = preview("operation-execution", OperationState::AwaitingConfirmation);
+        pending.target.source = Some(InstallationSource::Flatpak);
+        pending.target.scope = Some(InstallationScope::User);
+        pending.authorization_requirement = AuthorizationRequirement::NotRequired;
+        store.persist_preview(&pending).expect("preview");
+        store
+            .confirm("operation-execution")
+            .expect("explicit confirmation");
+
+        let running = store
+            .begin_execution("operation-execution")
+            .expect("first execution transition");
+        assert_eq!(running.state, OperationState::Running);
+        assert_eq!(
+            store
+                .begin_execution("operation-execution")
+                .expect_err("duplicate execution")
+                .code,
+            OperationErrorCode::InvalidStateTransition
+        );
+        assert_eq!(
+            store
+                .cancel("operation-execution")
+                .expect_err("running operation cannot be cancelled")
+                .code,
+            OperationErrorCode::CancellationUnsupported
+        );
+
+        let mut verifying = store
+            .begin_verification(running)
+            .expect("verification transition");
+        verifying.state = OperationState::Completed;
+        verifying.result = Some(super::super::model::OperationResult {
+            outcome: OperationOutcome::Succeeded,
+            completed_at_epoch_ms: Some(456),
+            message: Some("Verified".to_owned()),
+            error: None,
+        });
+        verifying.completed_at_epoch_ms = Some(456);
+        store.finish(verifying).expect("completion persisted");
+
+        assert_eq!(
+            store
+                .get("operation-execution")
+                .expect("persisted operation")
+                .state,
+            OperationState::Completed
+        );
+        let event_count: i64 = store
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM operation_events WHERE operation_id = ?1",
+                ["operation-execution"],
+                |row| row.get(0),
+            )
+            .expect("state transition event count");
+        assert_eq!(event_count, 5);
 
         drop(store);
         clean_database(&path);

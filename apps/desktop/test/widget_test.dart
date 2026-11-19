@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steward/main.dart';
@@ -6,6 +8,29 @@ import 'package:steward/src/rust/inventory/updates.dart';
 import 'package:steward/src/rust/operations/model.dart';
 
 void main() {
+  testWidgets('keeps the application available during operation recovery', (
+    tester,
+  ) async {
+    final recovery = Completer<OperationHistorySnapshot>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: InstalledApplicationsScreen(
+          loadInventory: () async =>
+              const InventorySnapshot(applications: [], sources: []),
+          recoverOperations: () => recovery.future,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Installed applications'), findsOneWidget);
+    expect(find.text('Reconciling interrupted operations'), findsOneWidget);
+
+    recovery.complete(const OperationHistorySnapshot(entries: []));
+    await tester.pump();
+    expect(find.text('Reconciling interrupted operations'), findsNothing);
+  });
+
   testWidgets('renders discovered applications and backend status', (
     tester,
   ) async {
@@ -41,7 +66,7 @@ void main() {
       find.text('Flatpak · User · Version 2025.1 · Storage not measured'),
       findsOneWidget,
     );
-    expect(find.text('Snap · system'), findsOneWidget);
+    expect(find.text('Snap · snapd-managed'), findsOneWidget);
     expect(find.textContaining('snapd is unavailable'), findsOneWidget);
   });
 
@@ -181,7 +206,7 @@ void main() {
     },
   );
 
-  testWidgets('shows an inspectable preview and only allows discarding it', (
+  testWidgets('shows non-Flatpak previews without transaction actions', (
     tester,
   ) async {
     var discardCalls = 0;
@@ -206,13 +231,14 @@ void main() {
 
     expect(find.text('Update preview'), findsOneWidget);
     expect(
-      find.text('Preview only — no packages have been changed.'),
+      find.text('Preview only — this backend cannot change packages.'),
       findsOneWidget,
     );
     expect(find.text('Example Browser'), findsOneWidget);
     expect(find.text('example-package'), findsOneWidget);
     expect(find.text('Inspect preview'), findsNothing);
     expect(find.text('Update now'), findsNothing);
+    expect(find.text('Confirm and update'), findsNothing);
 
     await tester.tap(find.text('Discard preview'));
     await tester.pumpAndSettle();
@@ -222,6 +248,222 @@ void main() {
       find.text('Preview discarded. No package changes were made.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('requires exact Flatpak confirmation before execution', (
+    tester,
+  ) async {
+    var confirmCalls = 0;
+    var executeCalls = 0;
+    var refreshCalls = 0;
+    final candidateCommit = List<String>.filled(64, 'b').join();
+    final preview = _flatpakOperationPreview(proposedCommit: candidateCommit);
+    final completed = _flatpakOperationPreview(
+      state: OperationState.completed,
+      confirmationStatus: ConfirmationStatus.confirmed,
+      progress: null,
+      result: const OperationResult(
+        outcome: OperationOutcome.succeeded,
+        message:
+            'Flatpak transaction completed and installation state verified.',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: preview.target.installation.value,
+          operationType: OperationType.update,
+          loadPreview: (_, _) async => preview,
+          confirm: (operationId) async {
+            confirmCalls++;
+            expect(operationId, 'operation-flatpak');
+            return const OperationCommandResult(
+              operationId: OperationId(value: 'operation-flatpak'),
+              state: OperationState.awaitingAuthorization,
+            );
+          },
+          execute: (operationId) async {
+            executeCalls++;
+            expect(operationId, 'operation-flatpak');
+            return completed;
+          },
+          loadStatus: (_) async => completed,
+          refreshInventory: () async {
+            refreshCalls++;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirm and update'), findsOneWidget);
+    expect(find.textContaining('Runtime/dependency'), findsOneWidget);
+    await tester.tap(find.text('Confirm and update'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirm Flatpak update'), findsOneWidget);
+    expect(find.textContaining('org.example.App'), findsNWidgets(2));
+    expect(
+      find.textContaining('Candidate commit: $candidateCommit'),
+      findsOneWidget,
+    );
+    expect(confirmCalls, 0);
+    expect(executeCalls, 0);
+
+    await tester.tap(find.text('Confirm update'));
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+
+    expect(confirmCalls, 1);
+    expect(executeCalls, 1);
+    expect(refreshCalls, 1);
+    expect(find.text('succeeded'), findsOneWidget);
+  });
+
+  testWidgets('Snap refresh preview shows exact revision and confirmation', (
+    tester,
+  ) async {
+    var confirmCalls = 0;
+    var executeCalls = 0;
+    final preview = _snapOperationPreview();
+    final completed = _snapOperationPreview(
+      state: OperationState.completed,
+      confirmationStatus: ConfirmationStatus.confirmed,
+      result: const OperationResult(
+        outcome: OperationOutcome.succeeded,
+        message: 'Snap refresh verified.',
+      ),
+    );
+    expect(preview.state, OperationState.awaitingConfirmation);
+    expect(preview.confirmationStatus, ConfirmationStatus.pending);
+    expect(preview.previewStatus, PreviewStatus.incomplete);
+    expect(
+      preview.authorizationRequirement,
+      AuthorizationRequirement.polkitRequired,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: 'snap:example:example',
+          operationType: OperationType.update,
+          loadPreview: (_, _) async => preview,
+          confirm: (operationId) async {
+            confirmCalls++;
+            expect(operationId, 'operation-snap');
+            return const OperationCommandResult(
+              operationId: OperationId(value: 'operation-snap'),
+              state: OperationState.awaitingAuthorization,
+            );
+          },
+          execute: (_) async {
+            executeCalls++;
+            return completed;
+          },
+          loadStatus: (_) async => completed,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Snap operations are available after confirmation.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Operation awaitingConfirmation'),
+      findsOneWidget,
+    );
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm and update'), findsOneWidget);
+    await tester.tap(find.text('Confirm and update').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirm Snap refresh'), findsOneWidget);
+    expect(find.textContaining('Snap: example'), findsWidgets);
+    expect(find.textContaining('Current revision: 10'), findsOneWidget);
+    expect(
+      find.textContaining('Tracking channel: latest/stable'),
+      findsWidgets,
+    );
+    expect(
+      find.textContaining('snapd may request authorization through Polkit.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Confirm update'));
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+
+    expect(confirmCalls, 1);
+    expect(executeCalls, 1);
+    expect(find.text('succeeded'), findsOneWidget);
+  });
+
+  testWidgets('Snap uninstall confirmation explains non-purge snapshots', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: 'snap:example:example',
+          operationType: OperationType.uninstall,
+          loadPreview: (_, _) async =>
+              _snapOperationPreview(operationType: OperationType.uninstall),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm and uninstall').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirm Snap removal'), findsOneWidget);
+    expect(find.textContaining('Purge is not requested'), findsOneWidget);
+    expect(
+      find.textContaining('original data is not left in place'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('operation history is reachable and shows persisted results', (
+    tester,
+  ) async {
+    final history = OperationHistorySnapshot(
+      entries: [
+        OperationHistoryEntry(
+          operationId: const OperationId(value: 'history-snap'),
+          operationType: OperationType.update,
+          targetInstallation: const InstallationIdentity(value: 'snap:example'),
+          targetDisplayName: 'Example Snap',
+          source: InstallationSource.snap,
+          scope: InstallationScope.system,
+          state: OperationState.completed,
+          outcome: OperationOutcome.succeeded,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: InstalledApplicationsScreen(
+          loadInventory: () async =>
+              const InventorySnapshot(applications: [], sources: []),
+          loadHistory: () async => history,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Operation history'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Operation history'), findsOneWidget);
+    expect(find.text('update · Example Snap'), findsOneWidget);
+    expect(find.textContaining('succeeded'), findsOneWidget);
   });
 
   testWidgets('marks AppImage checks unsupported and refreshes update data', (
@@ -382,6 +624,111 @@ OperationPreview _operationPreview() => const OperationPreview(
   authorizationRequirement: AuthorizationRequirement.polkitUnavailable,
   confirmationStatus: ConfirmationStatus.pending,
   previewText: 'DNF5 transaction preview',
+);
+
+OperationPreview _flatpakOperationPreview({
+  OperationState state = OperationState.awaitingConfirmation,
+  ConfirmationStatus confirmationStatus = ConfirmationStatus.pending,
+  OperationProgress? progress,
+  OperationResult? result,
+  String? proposedCommit,
+}) => OperationPreview(
+  operationId: const OperationId(value: 'operation-flatpak'),
+  operationType: OperationType.update,
+  target: OperationTarget(
+    installation: const InstallationIdentity(
+      value: 'flatpak:user:org.example.App:x86_64:stable',
+    ),
+    displayName: 'Example App',
+    source: InstallationSource.flatpak,
+    scope: InstallationScope.user,
+    applicationIdentifier: 'org.example.App',
+    architecture: 'x86_64',
+    branch: 'stable',
+    origin: 'flathub',
+    installedVersion: '1.0',
+    installedCommit: List<String>.filled(64, 'a').join(),
+    proposedVersion: '2.0',
+    proposedCommit: proposedCommit ?? List<String>.filled(64, 'b').join(),
+    previewFingerprint: 'operation-flatpak',
+  ),
+  state: state,
+  previewStatus: PreviewStatus.incomplete,
+  affectedPackages: const [
+    AffectedPackage(
+      packageName: 'org.example.App',
+      architecture: 'x86_64',
+      installedVersion: '1.0',
+      proposedVersion: '2.0',
+      change: PackageChangeKind.update,
+      isTarget: true,
+    ),
+  ],
+  dependenciesAdded: const [],
+  dependenciesRemoved: const [],
+  dependencyEffectsComplete: false,
+  warnings: const [
+    OperationWarning(
+      code: OperationWarningCode.incompletePreview,
+      severity: WarningSeverity.caution,
+      message: 'Runtime/dependency effects are not fully enumerated.',
+    ),
+  ],
+  authorizationRequirement: AuthorizationRequirement.notRequired,
+  confirmationStatus: confirmationStatus,
+  progress: progress,
+  result: result,
+);
+
+OperationPreview _snapOperationPreview({
+  OperationType operationType = OperationType.update,
+  OperationState state = OperationState.awaitingConfirmation,
+  ConfirmationStatus confirmationStatus = ConfirmationStatus.pending,
+  OperationResult? result,
+}) => OperationPreview(
+  operationId: const OperationId(value: 'operation-snap'),
+  operationType: operationType,
+  target: const OperationTarget(
+    installation: InstallationIdentity(value: 'snap:example'),
+    displayName: 'Example Snap',
+    source: InstallationSource.snap,
+    scope: InstallationScope.system,
+    applicationIdentifier: 'org.example.App',
+    branch: 'latest/stable',
+    backendIdentity: 'snap-store-id',
+    installedVersion: '1.0',
+    installedRevision: '10',
+    proposedVersion: '2.0',
+    proposedRevision: '20',
+    previewFingerprint: 'snap-fingerprint',
+  ),
+  state: state,
+  previewStatus: PreviewStatus.incomplete,
+  affectedPackages: [
+    AffectedPackage(
+      packageName: 'example',
+      installedVersion: '1.0',
+      proposedVersion: operationType == OperationType.update ? '2.0' : null,
+      change: operationType == OperationType.update
+          ? PackageChangeKind.update
+          : PackageChangeKind.remove,
+      isTarget: true,
+    ),
+  ],
+  dependenciesAdded: const [],
+  dependenciesRemoved: const [],
+  dependencyEffectsComplete: false,
+  warnings: const [
+    OperationWarning(
+      code: OperationWarningCode.incompletePreview,
+      severity: WarningSeverity.caution,
+      message: 'snapd transaction effects are not fully enumerable.',
+    ),
+  ],
+  authorizationRequirement: AuthorizationRequirement.polkitRequired,
+  confirmationStatus: confirmationStatus,
+  result: result,
+  previewText: 'Snap: example\nInstalled version: 1.0\nInstalled revision: 10\nTracking channel: latest/stable',
 );
 
 UpdateSourceStatus _updateSource(

@@ -1,6 +1,8 @@
 pub mod backend;
+mod flatpak;
 pub mod model;
 mod preview;
+mod snap;
 mod store;
 
 pub use model::{
@@ -46,6 +48,15 @@ pub(crate) fn timestamp_epoch_ms() -> Option<u64> {
         .and_then(|duration| u64::try_from(duration.as_millis()).ok())
 }
 
+pub(crate) fn progress(message: &str) -> model::OperationProgress {
+    model::OperationProgress {
+        completed: None,
+        total: None,
+        percent: None,
+        message: message.to_owned(),
+    }
+}
+
 pub(crate) fn cancelled_result() -> model::OperationResult {
     model::OperationResult {
         outcome: Outcome::Cancelled,
@@ -59,8 +70,99 @@ pub fn confirm_operation(operation_id: String) -> OperationCommandResult {
     update_operation(operation_id, OperationStore::confirm)
 }
 
-pub fn cancel_operation(operation_id: String) -> OperationCommandResult {
+pub async fn cancel_operation(operation_id: String) -> OperationCommandResult {
+    let operation = match OperationStore::open_default().and_then(|store| store.get(&operation_id))
+    {
+        Ok(operation) => operation,
+        Err(error) => {
+            return OperationCommandResult {
+                operation_id: OperationId {
+                    value: operation_id,
+                },
+                state: None,
+                error: Some(error),
+            };
+        }
+    };
+    if operation.state == OperationState::Running
+        && operation.target.source == Some(crate::inventory::InstallationSource::Snap)
+    {
+        return snap::cancel(operation_id).await;
+    }
     update_operation(operation_id, OperationStore::cancel)
+}
+
+pub async fn execute_operation(operation_id: String) -> OperationPreview {
+    let source = OperationStore::open_default()
+        .and_then(|store| store.get(&operation_id))
+        .map(|operation| operation.target.source);
+    match source {
+        Ok(Some(crate::inventory::InstallationSource::Snap)) => snap::execute(operation_id).await,
+        _ => flatpak::execute(operation_id).await,
+    }
+}
+
+pub fn operation_status(operation_id: String) -> OperationPreview {
+    match OperationStore::open_default().and_then(|store| store.get(&operation_id)) {
+        Ok(preview) => preview,
+        Err(error) => flatpak::operation_error_preview(operation_id, error),
+    }
+}
+
+pub async fn recover_interrupted_operations() -> OperationHistorySnapshot {
+    let entries = match OperationStore::open_default().and_then(|store| store.history(200)) {
+        Ok(entries) => entries,
+        Err(error) => {
+            return OperationHistorySnapshot {
+                entries: Vec::new(),
+                error: Some(error),
+            };
+        }
+    };
+    for entry in entries {
+        if matches!(
+            entry.state,
+            OperationState::Running | OperationState::PartiallyCompleted
+        ) {
+            let operation = match OperationStore::open_default()
+                .and_then(|store| store.get(&entry.operation_id.value))
+            {
+                Ok(operation) => operation,
+                Err(error) => {
+                    return OperationHistorySnapshot {
+                        entries: Vec::new(),
+                        error: Some(error),
+                    };
+                }
+            };
+            if operation.target.source == Some(crate::inventory::InstallationSource::Flatpak)
+                && operation.state == OperationState::Running
+            {
+                if let Err(error) = flatpak::recover_interrupted(operation).await {
+                    return OperationHistorySnapshot {
+                        entries: Vec::new(),
+                        error: Some(error),
+                    };
+                }
+            } else if operation.target.source == Some(crate::inventory::InstallationSource::Snap) {
+                if let Err(error) = snap::recover_interrupted(operation).await {
+                    return OperationHistorySnapshot {
+                        entries: Vec::new(),
+                        error: Some(error),
+                    };
+                }
+            } else if operation.state == OperationState::Running {
+                return OperationHistorySnapshot {
+                    entries: Vec::new(),
+                    error: Some(OperationError {
+                        code: OperationErrorCode::ExecutionDisabled,
+                        message: "An interrupted operation uses a backend that cannot be reconciled automatically.".to_owned(),
+                    }),
+                };
+            }
+        }
+    }
+    operation_history(200)
 }
 
 pub fn operation_history(limit: u32) -> OperationHistorySnapshot {

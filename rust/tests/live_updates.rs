@@ -197,7 +197,11 @@ fn verify_flatpak_updates(inventory: &InventorySnapshot, updates: &UpdateSnapsho
                 ),
                 Some(candidates) => {
                     let candidate = candidates.iter().find(|candidate| {
-                        candidate["application"]
+                        let candidate_application = candidate["application"]
+                            .as_str()
+                            .or_else(|| candidate["application_id"].as_str())
+                            .unwrap_or_default();
+                        candidate_application
                             == application
                                 .application_identifier
                                 .as_deref()

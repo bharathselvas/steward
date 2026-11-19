@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -346647287;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 214558265;
 
 // Section: executor
 
@@ -85,7 +85,7 @@ fn wire__crate__api__cancel_operation_impl(
     rust_vec_len_: i32,
     data_len_: i32,
 ) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "cancel_operation",
             port: Some(port_),
@@ -103,11 +103,15 @@ fn wire__crate__api__cancel_operation_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_operation_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
-            move |context| {
-                transform_result_sse::<_, ()>((move || {
-                    let output_ok = Ok::<_, ()>(crate::api::cancel_operation(api_operation_id))?;
-                    std::result::Result::Ok(output_ok)
-                })())
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::cancel_operation(api_operation_id).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
             }
         },
     )
@@ -180,6 +184,43 @@ fn wire__crate__api__confirm_operation_impl(
         },
     )
 }
+fn wire__crate__api__execute_operation_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "execute_operation",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::execute_operation(api_operation_id).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__installed_applications_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -247,6 +288,39 @@ fn wire__crate__api__operation_history_impl(
         },
     )
 }
+fn wire__crate__api__operation_status_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "operation_status",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::operation_status(api_operation_id))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__preview_operation_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -280,6 +354,42 @@ fn wire__crate__api__preview_operation_impl(
                             crate::api::preview_operation(api_installation_id, api_operation_type)
                                 .await,
                         )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__recover_interrupted_operations_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recover_interrupted_operations",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::recover_interrupted_operations().await)?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -451,10 +561,12 @@ impl SseDecode for crate::inventory::model::InstalledApplication {
         let mut var_installationId = <String>::sse_decode(deserializer);
         let mut var_applicationIdentifier = <Option<String>>::sse_decode(deserializer);
         let mut var_packageName = <Option<String>>::sse_decode(deserializer);
+        let mut var_backendIdentity = <Option<String>>::sse_decode(deserializer);
         let mut var_displayName = <String>::sse_decode(deserializer);
         let mut var_source =
             <crate::inventory::model::InstallationSource>::sse_decode(deserializer);
         let mut var_version = <Option<String>>::sse_decode(deserializer);
+        let mut var_revision = <Option<String>>::sse_decode(deserializer);
         let mut var_architecture = <Option<String>>::sse_decode(deserializer);
         let mut var_scope = <crate::inventory::model::InstallationScope>::sse_decode(deserializer);
         let mut var_installationLocation = <Option<String>>::sse_decode(deserializer);
@@ -469,9 +581,11 @@ impl SseDecode for crate::inventory::model::InstalledApplication {
             installation_id: var_installationId,
             application_identifier: var_applicationIdentifier,
             package_name: var_packageName,
+            backend_identity: var_backendIdentity,
             display_name: var_displayName,
             source: var_source,
             version: var_version,
+            revision: var_revision,
             architecture: var_architecture,
             scope: var_scope,
             installation_location: var_installationLocation,
@@ -801,6 +915,7 @@ impl SseDecode for crate::operations::model::OperationPreview {
             <Option<crate::operations::model::OperationResult>>::sse_decode(deserializer);
         let mut var_error =
             <Option<crate::operations::model::OperationError>>::sse_decode(deserializer);
+        let mut var_snapChangeId = <Option<String>>::sse_decode(deserializer);
         let mut var_previewText = <Option<String>>::sse_decode(deserializer);
         let mut var_startedAtEpochMs = <Option<u64>>::sse_decode(deserializer);
         let mut var_completedAtEpochMs = <Option<u64>>::sse_decode(deserializer);
@@ -821,6 +936,7 @@ impl SseDecode for crate::operations::model::OperationPreview {
             progress: var_progress,
             result: var_result,
             error: var_error,
+            snap_change_id: var_snapChangeId,
             preview_text: var_previewText,
             started_at_epoch_ms: var_startedAtEpochMs,
             completed_at_epoch_ms: var_completedAtEpochMs,
@@ -868,14 +984,17 @@ impl SseDecode for crate::operations::model::OperationState {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
             0 => crate::operations::model::OperationState::Preparing,
-            1 => crate::operations::model::OperationState::AwaitingConfirmation,
-            2 => crate::operations::model::OperationState::AwaitingAuthorization,
-            3 => crate::operations::model::OperationState::Approved,
-            4 => crate::operations::model::OperationState::Running,
-            5 => crate::operations::model::OperationState::Completed,
-            6 => crate::operations::model::OperationState::Failed,
-            7 => crate::operations::model::OperationState::Cancelled,
-            8 => crate::operations::model::OperationState::PartiallyCompleted,
+            1 => crate::operations::model::OperationState::ValidatingTarget,
+            2 => crate::operations::model::OperationState::PreviewReady,
+            3 => crate::operations::model::OperationState::AwaitingConfirmation,
+            4 => crate::operations::model::OperationState::AwaitingAuthorization,
+            5 => crate::operations::model::OperationState::Approved,
+            6 => crate::operations::model::OperationState::Running,
+            7 => crate::operations::model::OperationState::VerifyingResult,
+            8 => crate::operations::model::OperationState::Completed,
+            9 => crate::operations::model::OperationState::Failed,
+            10 => crate::operations::model::OperationState::Cancelled,
+            11 => crate::operations::model::OperationState::PartiallyCompleted,
             _ => unreachable!("Invalid variant for OperationState: {}", inner),
         };
     }
@@ -891,11 +1010,35 @@ impl SseDecode for crate::operations::model::OperationTarget {
             <Option<crate::inventory::model::InstallationSource>>::sse_decode(deserializer);
         let mut var_scope =
             <Option<crate::inventory::model::InstallationScope>>::sse_decode(deserializer);
+        let mut var_applicationIdentifier = <Option<String>>::sse_decode(deserializer);
+        let mut var_architecture = <Option<String>>::sse_decode(deserializer);
+        let mut var_branch = <Option<String>>::sse_decode(deserializer);
+        let mut var_origin = <Option<String>>::sse_decode(deserializer);
+        let mut var_backendIdentity = <Option<String>>::sse_decode(deserializer);
+        let mut var_installedVersion = <Option<String>>::sse_decode(deserializer);
+        let mut var_installedRevision = <Option<String>>::sse_decode(deserializer);
+        let mut var_installedCommit = <Option<String>>::sse_decode(deserializer);
+        let mut var_proposedVersion = <Option<String>>::sse_decode(deserializer);
+        let mut var_proposedRevision = <Option<String>>::sse_decode(deserializer);
+        let mut var_proposedCommit = <Option<String>>::sse_decode(deserializer);
+        let mut var_previewFingerprint = <Option<String>>::sse_decode(deserializer);
         return crate::operations::model::OperationTarget {
             installation: var_installation,
             display_name: var_displayName,
             source: var_source,
             scope: var_scope,
+            application_identifier: var_applicationIdentifier,
+            architecture: var_architecture,
+            branch: var_branch,
+            origin: var_origin,
+            backend_identity: var_backendIdentity,
+            installed_version: var_installedVersion,
+            installed_revision: var_installedRevision,
+            installed_commit: var_installedCommit,
+            proposed_version: var_proposedVersion,
+            proposed_revision: var_proposedRevision,
+            proposed_commit: var_proposedCommit,
+            preview_fingerprint: var_previewFingerprint,
         };
     }
 }
@@ -1244,6 +1387,8 @@ impl SseDecode for crate::inventory::updates::UpdateRecord {
         let mut var_scope = <crate::inventory::model::InstallationScope>::sse_decode(deserializer);
         let mut var_installedVersion = <Option<String>>::sse_decode(deserializer);
         let mut var_availableVersion = <Option<String>>::sse_decode(deserializer);
+        let mut var_availableRevision = <Option<String>>::sse_decode(deserializer);
+        let mut var_availableCommit = <Option<String>>::sse_decode(deserializer);
         let mut var_architecture = <Option<String>>::sse_decode(deserializer);
         let mut var_availableOrigin = <Option<String>>::sse_decode(deserializer);
         let mut var_targetKind =
@@ -1261,6 +1406,8 @@ impl SseDecode for crate::inventory::updates::UpdateRecord {
             scope: var_scope,
             installed_version: var_installedVersion,
             available_version: var_availableVersion,
+            available_revision: var_availableRevision,
+            available_commit: var_availableCommit,
             architecture: var_architecture,
             available_origin: var_availableOrigin,
             target_kind: var_targetKind,
@@ -1347,9 +1494,14 @@ fn pde_ffi_dispatcher_primary_impl(
         2 => wire__crate__api__cancel_operation_impl(port, ptr, rust_vec_len, data_len),
         3 => wire__crate__api__check_for_updates_impl(port, ptr, rust_vec_len, data_len),
         4 => wire__crate__api__confirm_operation_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__installed_applications_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__operation_history_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__preview_operation_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__execute_operation_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__installed_applications_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__operation_history_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__operation_status_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__preview_operation_impl(port, ptr, rust_vec_len, data_len),
+        10 => {
+            wire__crate__api__recover_interrupted_operations_impl(port, ptr, rust_vec_len, data_len)
+        }
         _ => unreachable!(),
     }
 }
@@ -1570,9 +1722,11 @@ impl flutter_rust_bridge::IntoDart for crate::inventory::model::InstalledApplica
             self.installation_id.into_into_dart().into_dart(),
             self.application_identifier.into_into_dart().into_dart(),
             self.package_name.into_into_dart().into_dart(),
+            self.backend_identity.into_into_dart().into_dart(),
             self.display_name.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
             self.version.into_into_dart().into_dart(),
+            self.revision.into_into_dart().into_dart(),
             self.architecture.into_into_dart().into_dart(),
             self.scope.into_into_dart().into_dart(),
             self.installation_location.into_into_dart().into_dart(),
@@ -1871,6 +2025,7 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationPrevie
             self.progress.into_into_dart().into_dart(),
             self.result.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
+            self.snap_change_id.into_into_dart().into_dart(),
             self.preview_text.into_into_dart().into_dart(),
             self.started_at_epoch_ms.into_into_dart().into_dart(),
             self.completed_at_epoch_ms.into_into_dart().into_dart(),
@@ -1940,14 +2095,17 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationState 
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
             Self::Preparing => 0.into_dart(),
-            Self::AwaitingConfirmation => 1.into_dart(),
-            Self::AwaitingAuthorization => 2.into_dart(),
-            Self::Approved => 3.into_dart(),
-            Self::Running => 4.into_dart(),
-            Self::Completed => 5.into_dart(),
-            Self::Failed => 6.into_dart(),
-            Self::Cancelled => 7.into_dart(),
-            Self::PartiallyCompleted => 8.into_dart(),
+            Self::ValidatingTarget => 1.into_dart(),
+            Self::PreviewReady => 2.into_dart(),
+            Self::AwaitingConfirmation => 3.into_dart(),
+            Self::AwaitingAuthorization => 4.into_dart(),
+            Self::Approved => 5.into_dart(),
+            Self::Running => 6.into_dart(),
+            Self::VerifyingResult => 7.into_dart(),
+            Self::Completed => 8.into_dart(),
+            Self::Failed => 9.into_dart(),
+            Self::Cancelled => 10.into_dart(),
+            Self::PartiallyCompleted => 11.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -1971,6 +2129,18 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationTarget
             self.display_name.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
             self.scope.into_into_dart().into_dart(),
+            self.application_identifier.into_into_dart().into_dart(),
+            self.architecture.into_into_dart().into_dart(),
+            self.branch.into_into_dart().into_dart(),
+            self.origin.into_into_dart().into_dart(),
+            self.backend_identity.into_into_dart().into_dart(),
+            self.installed_version.into_into_dart().into_dart(),
+            self.installed_revision.into_into_dart().into_dart(),
+            self.installed_commit.into_into_dart().into_dart(),
+            self.proposed_version.into_into_dart().into_dart(),
+            self.proposed_revision.into_into_dart().into_dart(),
+            self.proposed_commit.into_into_dart().into_dart(),
+            self.preview_fingerprint.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2230,6 +2400,8 @@ impl flutter_rust_bridge::IntoDart for crate::inventory::updates::UpdateRecord {
             self.scope.into_into_dart().into_dart(),
             self.installed_version.into_into_dart().into_dart(),
             self.available_version.into_into_dart().into_dart(),
+            self.available_revision.into_into_dart().into_dart(),
+            self.available_commit.into_into_dart().into_dart(),
             self.architecture.into_into_dart().into_dart(),
             self.available_origin.into_into_dart().into_dart(),
             self.target_kind.into_into_dart().into_dart(),
@@ -2501,9 +2673,11 @@ impl SseEncode for crate::inventory::model::InstalledApplication {
         <String>::sse_encode(self.installation_id, serializer);
         <Option<String>>::sse_encode(self.application_identifier, serializer);
         <Option<String>>::sse_encode(self.package_name, serializer);
+        <Option<String>>::sse_encode(self.backend_identity, serializer);
         <String>::sse_encode(self.display_name, serializer);
         <crate::inventory::model::InstallationSource>::sse_encode(self.source, serializer);
         <Option<String>>::sse_encode(self.version, serializer);
+        <Option<String>>::sse_encode(self.revision, serializer);
         <Option<String>>::sse_encode(self.architecture, serializer);
         <crate::inventory::model::InstallationScope>::sse_encode(self.scope, serializer);
         <Option<String>>::sse_encode(self.installation_location, serializer);
@@ -2776,6 +2950,7 @@ impl SseEncode for crate::operations::model::OperationPreview {
         );
         <Option<crate::operations::model::OperationResult>>::sse_encode(self.result, serializer);
         <Option<crate::operations::model::OperationError>>::sse_encode(self.error, serializer);
+        <Option<String>>::sse_encode(self.snap_change_id, serializer);
         <Option<String>>::sse_encode(self.preview_text, serializer);
         <Option<u64>>::sse_encode(self.started_at_epoch_ms, serializer);
         <Option<u64>>::sse_encode(self.completed_at_epoch_ms, serializer);
@@ -2808,14 +2983,17 @@ impl SseEncode for crate::operations::model::OperationState {
         <i32>::sse_encode(
             match self {
                 crate::operations::model::OperationState::Preparing => 0,
-                crate::operations::model::OperationState::AwaitingConfirmation => 1,
-                crate::operations::model::OperationState::AwaitingAuthorization => 2,
-                crate::operations::model::OperationState::Approved => 3,
-                crate::operations::model::OperationState::Running => 4,
-                crate::operations::model::OperationState::Completed => 5,
-                crate::operations::model::OperationState::Failed => 6,
-                crate::operations::model::OperationState::Cancelled => 7,
-                crate::operations::model::OperationState::PartiallyCompleted => 8,
+                crate::operations::model::OperationState::ValidatingTarget => 1,
+                crate::operations::model::OperationState::PreviewReady => 2,
+                crate::operations::model::OperationState::AwaitingConfirmation => 3,
+                crate::operations::model::OperationState::AwaitingAuthorization => 4,
+                crate::operations::model::OperationState::Approved => 5,
+                crate::operations::model::OperationState::Running => 6,
+                crate::operations::model::OperationState::VerifyingResult => 7,
+                crate::operations::model::OperationState::Completed => 8,
+                crate::operations::model::OperationState::Failed => 9,
+                crate::operations::model::OperationState::Cancelled => 10,
+                crate::operations::model::OperationState::PartiallyCompleted => 11,
                 _ => {
                     unimplemented!("");
                 }
@@ -2832,6 +3010,18 @@ impl SseEncode for crate::operations::model::OperationTarget {
         <Option<String>>::sse_encode(self.display_name, serializer);
         <Option<crate::inventory::model::InstallationSource>>::sse_encode(self.source, serializer);
         <Option<crate::inventory::model::InstallationScope>>::sse_encode(self.scope, serializer);
+        <Option<String>>::sse_encode(self.application_identifier, serializer);
+        <Option<String>>::sse_encode(self.architecture, serializer);
+        <Option<String>>::sse_encode(self.branch, serializer);
+        <Option<String>>::sse_encode(self.origin, serializer);
+        <Option<String>>::sse_encode(self.backend_identity, serializer);
+        <Option<String>>::sse_encode(self.installed_version, serializer);
+        <Option<String>>::sse_encode(self.installed_revision, serializer);
+        <Option<String>>::sse_encode(self.installed_commit, serializer);
+        <Option<String>>::sse_encode(self.proposed_version, serializer);
+        <Option<String>>::sse_encode(self.proposed_revision, serializer);
+        <Option<String>>::sse_encode(self.proposed_commit, serializer);
+        <Option<String>>::sse_encode(self.preview_fingerprint, serializer);
     }
 }
 
@@ -3168,6 +3358,8 @@ impl SseEncode for crate::inventory::updates::UpdateRecord {
         <crate::inventory::model::InstallationScope>::sse_encode(self.scope, serializer);
         <Option<String>>::sse_encode(self.installed_version, serializer);
         <Option<String>>::sse_encode(self.available_version, serializer);
+        <Option<String>>::sse_encode(self.available_revision, serializer);
+        <Option<String>>::sse_encode(self.available_commit, serializer);
         <Option<String>>::sse_encode(self.architecture, serializer);
         <Option<String>>::sse_encode(self.available_origin, serializer);
         <crate::inventory::updates::UpdateTargetKind>::sse_encode(self.target_kind, serializer);

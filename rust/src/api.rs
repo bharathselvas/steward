@@ -41,12 +41,24 @@ pub fn confirm_operation(operation_id: String) -> crate::operations::OperationCo
     crate::operations::confirm_operation(operation_id)
 }
 
-pub fn cancel_operation(operation_id: String) -> crate::operations::OperationCommandResult {
-    crate::operations::cancel_operation(operation_id)
+pub async fn cancel_operation(operation_id: String) -> crate::operations::OperationCommandResult {
+    crate::operations::cancel_operation(operation_id).await
 }
 
 pub fn operation_history() -> crate::operations::OperationHistorySnapshot {
     crate::operations::operation_history(100)
+}
+
+pub async fn execute_operation(operation_id: String) -> crate::operations::OperationPreview {
+    crate::operations::execute_operation(operation_id).await
+}
+
+pub fn operation_status(operation_id: String) -> crate::operations::OperationPreview {
+    crate::operations::operation_status(operation_id)
+}
+
+pub async fn recover_interrupted_operations() -> crate::operations::OperationHistorySnapshot {
+    crate::operations::recover_interrupted_operations().await
 }
 
 #[cfg(test)]

@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -346647287;
+  int get rustContentHash => 214558265;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -94,14 +94,24 @@ abstract class RustLibApi extends BaseApi {
     required String operationId,
   });
 
+  Future<OperationPreview> crateApiExecuteOperation({
+    required String operationId,
+  });
+
   Future<InventorySnapshot> crateApiInstalledApplications();
 
   Future<OperationHistorySnapshot> crateApiOperationHistory();
+
+  Future<OperationPreview> crateApiOperationStatus({
+    required String operationId,
+  });
 
   Future<OperationPreview> crateApiPreviewOperation({
     required String installationId,
     required OperationType operationType,
   });
+
+  Future<OperationHistorySnapshot> crateApiRecoverInterruptedOperations();
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -231,6 +241,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<OperationPreview> crateApiExecuteOperation({
+    required String operationId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(operationId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_operation_preview,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiExecuteOperationConstMeta,
+        argValues: [operationId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiExecuteOperationConstMeta => const TaskConstMeta(
+    debugName: "execute_operation",
+    argNames: ["operationId"],
+  );
+
+  @override
   Future<InventorySnapshot> crateApiInstalledApplications() {
     return handler.executeNormal(
       NormalTask(
@@ -239,7 +281,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -266,7 +308,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 7,
             port: port_,
           );
         },
@@ -285,6 +327,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "operation_history", argNames: []);
 
   @override
+  Future<OperationPreview> crateApiOperationStatus({
+    required String operationId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(operationId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_operation_preview,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiOperationStatusConstMeta,
+        argValues: [operationId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiOperationStatusConstMeta => const TaskConstMeta(
+    debugName: "operation_status",
+    argNames: ["operationId"],
+  );
+
+  @override
   Future<OperationPreview> crateApiPreviewOperation({
     required String installationId,
     required OperationType operationType,
@@ -298,7 +372,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 9,
             port: port_,
           );
         },
@@ -317,6 +391,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "preview_operation",
     argNames: ["installationId", "operationType"],
   );
+
+  @override
+  Future<OperationHistorySnapshot> crateApiRecoverInterruptedOperations() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_operation_history_snapshot,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRecoverInterruptedOperationsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRecoverInterruptedOperationsConstMeta =>
+      const TaskConstMeta(
+        debugName: "recover_interrupted_operations",
+        argNames: [],
+      );
 
   @protected
   String dco_decode_String(dynamic raw) {
@@ -498,23 +602,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   InstalledApplication dco_decode_installed_application(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return InstalledApplication(
       installationId: dco_decode_String(arr[0]),
       applicationIdentifier: dco_decode_opt_String(arr[1]),
       packageName: dco_decode_opt_String(arr[2]),
-      displayName: dco_decode_String(arr[3]),
-      source: dco_decode_installation_source(arr[4]),
-      version: dco_decode_opt_String(arr[5]),
-      architecture: dco_decode_opt_String(arr[6]),
-      scope: dco_decode_installation_scope(arr[7]),
-      installationLocation: dco_decode_opt_String(arr[8]),
-      publisher: dco_decode_opt_String(arr[9]),
-      origin: dco_decode_opt_String(arr[10]),
-      branch: dco_decode_opt_String(arr[11]),
-      management: dco_decode_management_capabilities(arr[12]),
-      storageStatus: dco_decode_storage_measurement_status(arr[13]),
+      backendIdentity: dco_decode_opt_String(arr[3]),
+      displayName: dco_decode_String(arr[4]),
+      source: dco_decode_installation_source(arr[5]),
+      version: dco_decode_opt_String(arr[6]),
+      revision: dco_decode_opt_String(arr[7]),
+      architecture: dco_decode_opt_String(arr[8]),
+      scope: dco_decode_installation_scope(arr[9]),
+      installationLocation: dco_decode_opt_String(arr[10]),
+      publisher: dco_decode_opt_String(arr[11]),
+      origin: dco_decode_opt_String(arr[12]),
+      branch: dco_decode_opt_String(arr[13]),
+      management: dco_decode_management_capabilities(arr[14]),
+      storageStatus: dco_decode_storage_measurement_status(arr[15]),
     );
   }
 
@@ -712,8 +818,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   OperationPreview dco_decode_operation_preview(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return OperationPreview(
       operationId: dco_decode_operation_id(arr[0]),
       operationType: dco_decode_operation_type(arr[1]),
@@ -731,9 +837,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       progress: dco_decode_opt_box_autoadd_operation_progress(arr[13]),
       result: dco_decode_opt_box_autoadd_operation_result(arr[14]),
       error: dco_decode_opt_box_autoadd_operation_error(arr[15]),
-      previewText: dco_decode_opt_String(arr[16]),
-      startedAtEpochMs: dco_decode_opt_box_autoadd_u_64(arr[17]),
-      completedAtEpochMs: dco_decode_opt_box_autoadd_u_64(arr[18]),
+      snapChangeId: dco_decode_opt_String(arr[16]),
+      previewText: dco_decode_opt_String(arr[17]),
+      startedAtEpochMs: dco_decode_opt_box_autoadd_u_64(arr[18]),
+      completedAtEpochMs: dco_decode_opt_box_autoadd_u_64(arr[19]),
     );
   }
 
@@ -775,13 +882,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   OperationTarget dco_decode_operation_target(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return OperationTarget(
       installation: dco_decode_installation_identity(arr[0]),
       displayName: dco_decode_opt_String(arr[1]),
       source: dco_decode_opt_box_autoadd_installation_source(arr[2]),
       scope: dco_decode_opt_box_autoadd_installation_scope(arr[3]),
+      applicationIdentifier: dco_decode_opt_String(arr[4]),
+      architecture: dco_decode_opt_String(arr[5]),
+      branch: dco_decode_opt_String(arr[6]),
+      origin: dco_decode_opt_String(arr[7]),
+      backendIdentity: dco_decode_opt_String(arr[8]),
+      installedVersion: dco_decode_opt_String(arr[9]),
+      installedRevision: dco_decode_opt_String(arr[10]),
+      installedCommit: dco_decode_opt_String(arr[11]),
+      proposedVersion: dco_decode_opt_String(arr[12]),
+      proposedRevision: dco_decode_opt_String(arr[13]),
+      proposedCommit: dco_decode_opt_String(arr[14]),
+      previewFingerprint: dco_decode_opt_String(arr[15]),
     );
   }
 
@@ -970,8 +1089,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UpdateRecord dco_decode_update_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return UpdateRecord(
       installationId: dco_decode_String(arr[0]),
       applicationIdentifier: dco_decode_opt_String(arr[1]),
@@ -981,11 +1100,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       scope: dco_decode_installation_scope(arr[5]),
       installedVersion: dco_decode_opt_String(arr[6]),
       availableVersion: dco_decode_opt_String(arr[7]),
-      architecture: dco_decode_opt_String(arr[8]),
-      availableOrigin: dco_decode_opt_String(arr[9]),
-      targetKind: dco_decode_update_target_kind(arr[10]),
-      status: dco_decode_update_availability(arr[11]),
-      error: dco_decode_opt_box_autoadd_update_error(arr[12]),
+      availableRevision: dco_decode_opt_String(arr[8]),
+      availableCommit: dco_decode_opt_String(arr[9]),
+      architecture: dco_decode_opt_String(arr[10]),
+      availableOrigin: dco_decode_opt_String(arr[11]),
+      targetKind: dco_decode_update_target_kind(arr[12]),
+      status: dco_decode_update_availability(arr[13]),
+      error: dco_decode_opt_box_autoadd_update_error(arr[14]),
     );
   }
 
@@ -1248,9 +1369,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_installationId = sse_decode_String(deserializer);
     var var_applicationIdentifier = sse_decode_opt_String(deserializer);
     var var_packageName = sse_decode_opt_String(deserializer);
+    var var_backendIdentity = sse_decode_opt_String(deserializer);
     var var_displayName = sse_decode_String(deserializer);
     var var_source = sse_decode_installation_source(deserializer);
     var var_version = sse_decode_opt_String(deserializer);
+    var var_revision = sse_decode_opt_String(deserializer);
     var var_architecture = sse_decode_opt_String(deserializer);
     var var_scope = sse_decode_installation_scope(deserializer);
     var var_installationLocation = sse_decode_opt_String(deserializer);
@@ -1263,9 +1386,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       installationId: var_installationId,
       applicationIdentifier: var_applicationIdentifier,
       packageName: var_packageName,
+      backendIdentity: var_backendIdentity,
       displayName: var_displayName,
       source: var_source,
       version: var_version,
+      revision: var_revision,
       architecture: var_architecture,
       scope: var_scope,
       installationLocation: var_installationLocation,
@@ -1558,6 +1683,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_result = sse_decode_opt_box_autoadd_operation_result(deserializer);
     var var_error = sse_decode_opt_box_autoadd_operation_error(deserializer);
+    var var_snapChangeId = sse_decode_opt_String(deserializer);
     var var_previewText = sse_decode_opt_String(deserializer);
     var var_startedAtEpochMs = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_completedAtEpochMs = sse_decode_opt_box_autoadd_u_64(deserializer);
@@ -1578,6 +1704,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       progress: var_progress,
       result: var_result,
       error: var_error,
+      snapChangeId: var_snapChangeId,
       previewText: var_previewText,
       startedAtEpochMs: var_startedAtEpochMs,
       completedAtEpochMs: var_completedAtEpochMs,
@@ -1632,11 +1759,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_scope = sse_decode_opt_box_autoadd_installation_scope(deserializer);
+    var var_applicationIdentifier = sse_decode_opt_String(deserializer);
+    var var_architecture = sse_decode_opt_String(deserializer);
+    var var_branch = sse_decode_opt_String(deserializer);
+    var var_origin = sse_decode_opt_String(deserializer);
+    var var_backendIdentity = sse_decode_opt_String(deserializer);
+    var var_installedVersion = sse_decode_opt_String(deserializer);
+    var var_installedRevision = sse_decode_opt_String(deserializer);
+    var var_installedCommit = sse_decode_opt_String(deserializer);
+    var var_proposedVersion = sse_decode_opt_String(deserializer);
+    var var_proposedRevision = sse_decode_opt_String(deserializer);
+    var var_proposedCommit = sse_decode_opt_String(deserializer);
+    var var_previewFingerprint = sse_decode_opt_String(deserializer);
     return OperationTarget(
       installation: var_installation,
       displayName: var_displayName,
       source: var_source,
       scope: var_scope,
+      applicationIdentifier: var_applicationIdentifier,
+      architecture: var_architecture,
+      branch: var_branch,
+      origin: var_origin,
+      backendIdentity: var_backendIdentity,
+      installedVersion: var_installedVersion,
+      installedRevision: var_installedRevision,
+      installedCommit: var_installedCommit,
+      proposedVersion: var_proposedVersion,
+      proposedRevision: var_proposedRevision,
+      proposedCommit: var_proposedCommit,
+      previewFingerprint: var_previewFingerprint,
     );
   }
 
@@ -1922,6 +2073,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_scope = sse_decode_installation_scope(deserializer);
     var var_installedVersion = sse_decode_opt_String(deserializer);
     var var_availableVersion = sse_decode_opt_String(deserializer);
+    var var_availableRevision = sse_decode_opt_String(deserializer);
+    var var_availableCommit = sse_decode_opt_String(deserializer);
     var var_architecture = sse_decode_opt_String(deserializer);
     var var_availableOrigin = sse_decode_opt_String(deserializer);
     var var_targetKind = sse_decode_update_target_kind(deserializer);
@@ -1936,6 +2089,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       scope: var_scope,
       installedVersion: var_installedVersion,
       availableVersion: var_availableVersion,
+      availableRevision: var_availableRevision,
+      availableCommit: var_availableCommit,
       architecture: var_architecture,
       availableOrigin: var_availableOrigin,
       targetKind: var_targetKind,
@@ -2210,9 +2365,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.installationId, serializer);
     sse_encode_opt_String(self.applicationIdentifier, serializer);
     sse_encode_opt_String(self.packageName, serializer);
+    sse_encode_opt_String(self.backendIdentity, serializer);
     sse_encode_String(self.displayName, serializer);
     sse_encode_installation_source(self.source, serializer);
     sse_encode_opt_String(self.version, serializer);
+    sse_encode_opt_String(self.revision, serializer);
     sse_encode_opt_String(self.architecture, serializer);
     sse_encode_installation_scope(self.scope, serializer);
     sse_encode_opt_String(self.installationLocation, serializer);
@@ -2462,6 +2619,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_operation_progress(self.progress, serializer);
     sse_encode_opt_box_autoadd_operation_result(self.result, serializer);
     sse_encode_opt_box_autoadd_operation_error(self.error, serializer);
+    sse_encode_opt_String(self.snapChangeId, serializer);
     sse_encode_opt_String(self.previewText, serializer);
     sse_encode_opt_box_autoadd_u_64(self.startedAtEpochMs, serializer);
     sse_encode_opt_box_autoadd_u_64(self.completedAtEpochMs, serializer);
@@ -2510,6 +2668,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.displayName, serializer);
     sse_encode_opt_box_autoadd_installation_source(self.source, serializer);
     sse_encode_opt_box_autoadd_installation_scope(self.scope, serializer);
+    sse_encode_opt_String(self.applicationIdentifier, serializer);
+    sse_encode_opt_String(self.architecture, serializer);
+    sse_encode_opt_String(self.branch, serializer);
+    sse_encode_opt_String(self.origin, serializer);
+    sse_encode_opt_String(self.backendIdentity, serializer);
+    sse_encode_opt_String(self.installedVersion, serializer);
+    sse_encode_opt_String(self.installedRevision, serializer);
+    sse_encode_opt_String(self.installedCommit, serializer);
+    sse_encode_opt_String(self.proposedVersion, serializer);
+    sse_encode_opt_String(self.proposedRevision, serializer);
+    sse_encode_opt_String(self.proposedCommit, serializer);
+    sse_encode_opt_String(self.previewFingerprint, serializer);
   }
 
   @protected
@@ -2790,6 +2960,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_installation_scope(self.scope, serializer);
     sse_encode_opt_String(self.installedVersion, serializer);
     sse_encode_opt_String(self.availableVersion, serializer);
+    sse_encode_opt_String(self.availableRevision, serializer);
+    sse_encode_opt_String(self.availableCommit, serializer);
     sse_encode_opt_String(self.architecture, serializer);
     sse_encode_opt_String(self.availableOrigin, serializer);
     sse_encode_update_target_kind(self.targetKind, serializer);

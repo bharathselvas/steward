@@ -29,8 +29,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Updates'), findsOneWidget);
-    expect(find.text('RPM / DNF · system'), findsOneWidget);
-    expect(find.text('AppImage · scope unknown'), findsOneWidget);
+    expect(find.text('RPM / DNF · System'), findsOneWidget);
+    expect(find.text('AppImage · Scope unknown'), findsOneWidget);
     expect(
       find.textContaining('This screen does not install or change packages'),
       findsOneWidget,

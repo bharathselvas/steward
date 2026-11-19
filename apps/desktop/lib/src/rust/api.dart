@@ -39,6 +39,15 @@ Future<OperationCommandResult> cancelOperation({required String operationId}) =>
 Future<OperationHistorySnapshot> operationHistory() =>
     RustLib.instance.api.crateApiOperationHistory();
 
+Future<OperationPreview> executeOperation({required String operationId}) =>
+    RustLib.instance.api.crateApiExecuteOperation(operationId: operationId);
+
+Future<OperationPreview> operationStatus({required String operationId}) =>
+    RustLib.instance.api.crateApiOperationStatus(operationId: operationId);
+
+Future<OperationHistorySnapshot> recoverInterruptedOperations() =>
+    RustLib.instance.api.crateApiRecoverInterruptedOperations();
+
 class BackendStatus {
   final String applicationName;
   final String status;

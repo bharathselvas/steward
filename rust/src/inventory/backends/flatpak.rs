@@ -38,12 +38,15 @@ struct FlatpakRecord {
 
 #[derive(Debug, Deserialize)]
 struct FlatpakUpdateCandidate {
+    #[serde(alias = "application", alias = "application_id")]
     application: String,
     arch: String,
     branch: String,
     origin: String,
     #[serde(default)]
     version: Option<String>,
+    #[serde(default)]
+    commit: Option<String>,
 }
 
 pub(crate) async fn discover_system() -> BackendResult {
@@ -285,16 +288,17 @@ fn update_record_for_application(
             && candidate.branch == branch
             && candidate.origin == origin
     }) {
-        Some(candidate) => (
-            record(
+        Some(candidate) => {
+            let mut record = record(
                 application,
                 UpdateAvailability::Available,
                 nonempty(candidate.version.clone()),
                 Some(candidate.origin.clone()),
                 None,
-            ),
-            false,
-        ),
+            );
+            record.available_commit = nonempty(candidate.commit.clone());
+            (record, false)
+        }
         None => (
             record(application, UpdateAvailability::UpToDate, None, None, None),
             false,
@@ -306,12 +310,11 @@ async fn query_updates_for_remote(
     scope_flag: &str,
     origin: &str,
 ) -> Result<Vec<FlatpakUpdateCandidate>, UpdateError> {
-    let columns = "application,version,arch,branch,origin";
+    let columns = "application,version,arch,branch,origin,commit";
     let args = string_arguments(&[
         "remote-ls",
         "--updates",
         "--app",
-        "--cached",
         "--json",
         &format!("--columns={columns}"),
         scope_flag,
@@ -535,6 +538,7 @@ mod tests {
                 branch: "stable".to_owned(),
                 origin: "flathub".to_owned(),
                 version: Some("2.0".to_owned()),
+                commit: Some("a".repeat(64)),
             },
             FlatpakUpdateCandidate {
                 application: "org.example.App".to_owned(),
@@ -542,6 +546,7 @@ mod tests {
                 branch: "stable".to_owned(),
                 origin: "flathub".to_owned(),
                 version: Some("2.1".to_owned()),
+                commit: Some("b".repeat(64)),
             },
         ];
 
@@ -562,6 +567,7 @@ mod tests {
             branch: "stable".to_owned(),
             origin: "another-remote".to_owned(),
             version: Some("2.0".to_owned()),
+            commit: Some("c".repeat(64)),
         }];
 
         let (result, missing_metadata) =

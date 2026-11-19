@@ -17,9 +17,11 @@ class InstalledApplication {
   final String installationId;
   final String? applicationIdentifier;
   final String? packageName;
+  final String? backendIdentity;
   final String displayName;
   final InstallationSource source;
   final String? version;
+  final String? revision;
   final String? architecture;
   final InstallationScope scope;
   final String? installationLocation;
@@ -33,9 +35,11 @@ class InstalledApplication {
     required this.installationId,
     this.applicationIdentifier,
     this.packageName,
+    this.backendIdentity,
     required this.displayName,
     required this.source,
     this.version,
+    this.revision,
     this.architecture,
     required this.scope,
     this.installationLocation,
@@ -51,9 +55,11 @@ class InstalledApplication {
       installationId.hashCode ^
       applicationIdentifier.hashCode ^
       packageName.hashCode ^
+      backendIdentity.hashCode ^
       displayName.hashCode ^
       source.hashCode ^
       version.hashCode ^
+      revision.hashCode ^
       architecture.hashCode ^
       scope.hashCode ^
       installationLocation.hashCode ^
@@ -71,9 +77,11 @@ class InstalledApplication {
           installationId == other.installationId &&
           applicationIdentifier == other.applicationIdentifier &&
           packageName == other.packageName &&
+          backendIdentity == other.backendIdentity &&
           displayName == other.displayName &&
           source == other.source &&
           version == other.version &&
+          revision == other.revision &&
           architecture == other.architecture &&
           scope == other.scope &&
           installationLocation == other.installationLocation &&

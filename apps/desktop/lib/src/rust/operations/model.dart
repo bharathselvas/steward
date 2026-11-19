@@ -266,6 +266,7 @@ class OperationPreview {
   final OperationProgress? progress;
   final OperationResult? result;
   final OperationError? error;
+  final String? snapChangeId;
   final String? previewText;
   final BigInt? startedAtEpochMs;
   final BigInt? completedAtEpochMs;
@@ -287,6 +288,7 @@ class OperationPreview {
     this.progress,
     this.result,
     this.error,
+    this.snapChangeId,
     this.previewText,
     this.startedAtEpochMs,
     this.completedAtEpochMs,
@@ -310,6 +312,7 @@ class OperationPreview {
       progress.hashCode ^
       result.hashCode ^
       error.hashCode ^
+      snapChangeId.hashCode ^
       previewText.hashCode ^
       startedAtEpochMs.hashCode ^
       completedAtEpochMs.hashCode;
@@ -335,6 +338,7 @@ class OperationPreview {
           progress == other.progress &&
           result == other.result &&
           error == other.error &&
+          snapChangeId == other.snapChangeId &&
           previewText == other.previewText &&
           startedAtEpochMs == other.startedAtEpochMs &&
           completedAtEpochMs == other.completedAtEpochMs;
@@ -401,10 +405,13 @@ class OperationResult {
 
 enum OperationState {
   preparing,
+  validatingTarget,
+  previewReady,
   awaitingConfirmation,
   awaitingAuthorization,
   approved,
   running,
+  verifyingResult,
   completed,
   failed,
   cancelled,
@@ -416,12 +423,36 @@ class OperationTarget {
   final String? displayName;
   final InstallationSource? source;
   final InstallationScope? scope;
+  final String? applicationIdentifier;
+  final String? architecture;
+  final String? branch;
+  final String? origin;
+  final String? backendIdentity;
+  final String? installedVersion;
+  final String? installedRevision;
+  final String? installedCommit;
+  final String? proposedVersion;
+  final String? proposedRevision;
+  final String? proposedCommit;
+  final String? previewFingerprint;
 
   const OperationTarget({
     required this.installation,
     this.displayName,
     this.source,
     this.scope,
+    this.applicationIdentifier,
+    this.architecture,
+    this.branch,
+    this.origin,
+    this.backendIdentity,
+    this.installedVersion,
+    this.installedRevision,
+    this.installedCommit,
+    this.proposedVersion,
+    this.proposedRevision,
+    this.proposedCommit,
+    this.previewFingerprint,
   });
 
   @override
@@ -429,7 +460,19 @@ class OperationTarget {
       installation.hashCode ^
       displayName.hashCode ^
       source.hashCode ^
-      scope.hashCode;
+      scope.hashCode ^
+      applicationIdentifier.hashCode ^
+      architecture.hashCode ^
+      branch.hashCode ^
+      origin.hashCode ^
+      backendIdentity.hashCode ^
+      installedVersion.hashCode ^
+      installedRevision.hashCode ^
+      installedCommit.hashCode ^
+      proposedVersion.hashCode ^
+      proposedRevision.hashCode ^
+      proposedCommit.hashCode ^
+      previewFingerprint.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -439,7 +482,19 @@ class OperationTarget {
           installation == other.installation &&
           displayName == other.displayName &&
           source == other.source &&
-          scope == other.scope;
+          scope == other.scope &&
+          applicationIdentifier == other.applicationIdentifier &&
+          architecture == other.architecture &&
+          branch == other.branch &&
+          origin == other.origin &&
+          backendIdentity == other.backendIdentity &&
+          installedVersion == other.installedVersion &&
+          installedRevision == other.installedRevision &&
+          installedCommit == other.installedCommit &&
+          proposedVersion == other.proposedVersion &&
+          proposedRevision == other.proposedRevision &&
+          proposedCommit == other.proposedCommit &&
+          previewFingerprint == other.previewFingerprint;
 }
 
 enum OperationType { update, uninstall }

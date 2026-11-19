@@ -56,6 +56,8 @@ class UpdateRecord {
   final InstallationScope scope;
   final String? installedVersion;
   final String? availableVersion;
+  final String? availableRevision;
+  final String? availableCommit;
   final String? architecture;
   final String? availableOrigin;
   final UpdateTargetKind targetKind;
@@ -71,6 +73,8 @@ class UpdateRecord {
     required this.scope,
     this.installedVersion,
     this.availableVersion,
+    this.availableRevision,
+    this.availableCommit,
     this.architecture,
     this.availableOrigin,
     required this.targetKind,
@@ -88,6 +92,8 @@ class UpdateRecord {
       scope.hashCode ^
       installedVersion.hashCode ^
       availableVersion.hashCode ^
+      availableRevision.hashCode ^
+      availableCommit.hashCode ^
       architecture.hashCode ^
       availableOrigin.hashCode ^
       targetKind.hashCode ^
@@ -107,6 +113,8 @@ class UpdateRecord {
           scope == other.scope &&
           installedVersion == other.installedVersion &&
           availableVersion == other.availableVersion &&
+          availableRevision == other.availableRevision &&
+          availableCommit == other.availableCommit &&
           architecture == other.architecture &&
           availableOrigin == other.availableOrigin &&
           targetKind == other.targetKind &&

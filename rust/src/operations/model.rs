@@ -18,6 +18,30 @@ pub struct OperationTarget {
     pub display_name: Option<String>,
     pub source: Option<InstallationSource>,
     pub scope: Option<InstallationScope>,
+    #[serde(default)]
+    pub application_identifier: Option<String>,
+    #[serde(default)]
+    pub architecture: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub origin: Option<String>,
+    #[serde(default)]
+    pub backend_identity: Option<String>,
+    #[serde(default)]
+    pub installed_version: Option<String>,
+    #[serde(default)]
+    pub installed_revision: Option<String>,
+    #[serde(default)]
+    pub installed_commit: Option<String>,
+    #[serde(default)]
+    pub proposed_version: Option<String>,
+    #[serde(default)]
+    pub proposed_revision: Option<String>,
+    #[serde(default)]
+    pub proposed_commit: Option<String>,
+    #[serde(default)]
+    pub preview_fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,10 +55,13 @@ pub enum OperationType {
 #[serde(rename_all = "snake_case")]
 pub enum OperationState {
     Preparing,
+    ValidatingTarget,
+    PreviewReady,
     AwaitingConfirmation,
     AwaitingAuthorization,
     Approved,
     Running,
+    VerifyingResult,
     Completed,
     Failed,
     Cancelled,
@@ -189,6 +216,8 @@ pub struct OperationPreview {
     pub progress: Option<OperationProgress>,
     pub result: Option<OperationResult>,
     pub error: Option<OperationError>,
+    #[serde(default)]
+    pub snap_change_id: Option<String>,
     #[serde(skip)]
     pub preview_text: Option<String>,
     pub started_at_epoch_ms: Option<u64>,
