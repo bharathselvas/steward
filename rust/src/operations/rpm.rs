@@ -86,9 +86,9 @@ enum PackageKitRequest<'a> {
     GetUpdates,
     Resolve(&'a str),
     SimulateUpdate(&'a str),
-    SimulateRemove(&'a str),
+    SimulateRemove(&'a [String]),
     Update(&'a str),
-    Remove(&'a str),
+    Remove(&'a [String]),
 }
 
 pub(crate) async fn build_preview(
@@ -110,6 +110,8 @@ pub(crate) async fn build_preview(
         }
     };
 
+    // Packages from the same build that require this one.
+    let mut add_ons = BTreeSet::new();
     let package_id = match &operation.operation_type {
         OperationType::Update => {
             let Some(update) = update else {
@@ -132,24 +134,31 @@ pub(crate) async fn build_preview(
                 }
             }
         }
-        OperationType::Uninstall => match match required_by(&installed).await {
-            Ok(dependents) if dependents.is_empty() => installed_package_id(&installed).await,
-            Ok(dependents) => Err(operation_error(
-                OperationErrorCode::DependencyResolutionFailed,
-                &required_by_message(&dependents),
-            )),
-            Err(error) => Err(error),
-        } {
-            Ok(package_id) => package_id,
-            Err(error) => {
-                let status = if error.code == OperationErrorCode::DependencyResolutionFailed {
-                    PreviewStatus::Unsupported
-                } else {
-                    PreviewStatus::Incomplete
-                };
-                return preview::failed_preview_from(operation, error.code, &error.message, status);
+        OperationType::Uninstall => {
+            let found = match own_add_ons(&installed).await {
+                Ok(found) => {
+                    add_ons = found;
+                    installed_package_id(&installed).await
+                }
+                Err(error) => Err(error),
+            };
+            match found {
+                Ok(package_id) => package_id,
+                Err(error) => {
+                    let status = if error.code == OperationErrorCode::DependencyResolutionFailed {
+                        PreviewStatus::Unsupported
+                    } else {
+                        PreviewStatus::Incomplete
+                    };
+                    return preview::failed_preview_from(
+                        operation,
+                        error.code,
+                        &error.message,
+                        status,
+                    );
+                }
             }
-        },
+        }
     };
     let parsed_id = match parse_package_id(&package_id) {
         Some(package_id) => package_id,
@@ -176,9 +185,23 @@ pub(crate) async fn build_preview(
     if operation.operation_type == OperationType::Update {
         operation.target.proposed_version = Some(parsed_id.version.clone());
     }
+    let removal_ids;
     let request = match &operation.operation_type {
         OperationType::Update => PackageKitRequest::SimulateUpdate(&package_id),
-        OperationType::Uninstall => PackageKitRequest::SimulateRemove(&package_id),
+        OperationType::Uninstall => {
+            removal_ids = match removal_package_ids(&package_id, &add_ons).await {
+                Ok(ids) => ids,
+                Err(error) => {
+                    return preview::failed_preview_from(
+                        operation,
+                        error.code,
+                        &error.message,
+                        PreviewStatus::Incomplete,
+                    );
+                }
+            };
+            PackageKitRequest::SimulateRemove(&removal_ids)
+        }
     };
     let simulation = match transact(request, None).await {
         Ok(result) => result,
@@ -250,7 +273,7 @@ pub(crate) async fn build_preview(
                 )
             }),
         OperationType::Uninstall => {
-            check_removal_plan(&operation.affected_packages, inventory)
+            check_removal_plan(&operation.affected_packages, &add_ons)
                 .await
                 .err()
         }
@@ -282,6 +305,28 @@ pub(crate) async fn build_preview(
             OperationWarningCode::UserDataRetention,
             WarningSeverity::Caution,
             "Steward does not delete your personal files. RPM may remove package-owned files or configuration and execute package scriptlets.",
+        ));
+    }
+    if operation.operation_type == OperationType::Uninstall {
+        let applications = other_applications(&operation.affected_packages, inventory);
+        if !applications.is_empty() {
+            operation.warnings.push(preview::warning(
+                OperationWarningCode::AlsoRemovesApplications,
+                WarningSeverity::Critical,
+                &applications.join(", "),
+            ));
+        }
+    }
+    if !add_ons.is_empty() {
+        let names = add_ons
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        operation.warnings.push(preview::warning(
+            OperationWarningCode::SharedFileRisk,
+            WarningSeverity::Caution,
+            &format!("This also removes the application's own add-ons: {names}."),
         ));
     }
     let sibling_applications = related_applications(inventory, application);
@@ -361,10 +406,11 @@ pub(crate) async fn execute(operation_id: String) -> OperationPreview {
             );
         }
     };
-    let revalidated_plan = match revalidate_preview(&saved, &application, inventory).await {
-        Ok(plan) => plan,
-        Err(error) => return fail_saved(&mut store, saved, error.code, &error.message),
-    };
+    let (revalidated_plan, removal_ids) =
+        match revalidate_preview(&saved, &application, inventory).await {
+            Ok(revalidated) => revalidated,
+            Err(error) => return fail_saved(&mut store, saved, error.code, &error.message),
+        };
     if revalidated_plan != saved.affected_packages {
         return fail_saved(
             &mut store,
@@ -399,7 +445,7 @@ pub(crate) async fn execute(operation_id: String) -> OperationPreview {
     };
     let request = match &running.operation_type {
         OperationType::Update => PackageKitRequest::Update(&package_id),
-        OperationType::Uninstall => PackageKitRequest::Remove(&package_id),
+        OperationType::Uninstall => PackageKitRequest::Remove(&removal_ids),
     };
     let execution = transact(request, Some((&operation_id, &mut store))).await;
     running = match store.begin_verification(running) {
@@ -842,7 +888,7 @@ async fn revalidate_preview(
     operation: &OperationPreview,
     application: &InstalledApplication,
     inventory: InventorySnapshot,
-) -> Result<Vec<AffectedPackage>, OperationError> {
+) -> Result<(Vec<AffectedPackage>, Vec<String>), OperationError> {
     let installed = validate_application(application)?;
     let live_installed = query_installed_package(&installed.name, &installed.architecture).await?;
     if live_installed.as_ref() != Some(&installed)
@@ -894,9 +940,17 @@ async fn revalidate_preview(
             "The exact PackageKit package ID changed since preview.",
         ));
     }
+    let add_ons = match &operation.operation_type {
+        OperationType::Update => BTreeSet::new(),
+        OperationType::Uninstall => own_add_ons(&installed).await?,
+    };
+    let removal_ids = match &operation.operation_type {
+        OperationType::Update => Vec::new(),
+        OperationType::Uninstall => removal_package_ids(&package_id, &add_ons).await?,
+    };
     let request = match &operation.operation_type {
         OperationType::Update => PackageKitRequest::SimulateUpdate(&package_id),
-        OperationType::Uninstall => PackageKitRequest::SimulateRemove(&package_id),
+        OperationType::Uninstall => PackageKitRequest::SimulateRemove(&removal_ids),
     };
     let result = transact(request, None)
         .await
@@ -914,25 +968,33 @@ async fn revalidate_preview(
         &operation.operation_type,
     )?;
     if operation.operation_type == OperationType::Uninstall {
-        check_removal_plan(&plan, &inventory).await?;
+        check_removal_plan(&plan, &add_ons).await?;
     }
-    Ok(plan)
+    Ok((plan, removal_ids))
 }
 
 /// Decides whether an RPM removal plan is safe to offer.
 ///
-/// PackageKit's DNF backend also removes dependencies that become unused, even
-/// when autoremove is not requested. Those are allowed only when RPM agrees
-/// that nothing needs the selected package or the set as a whole, and none of
-/// them is a protected package or provides a visible application.
+/// A plan may take along the application's own add-ons and dependencies that
+/// become unused (PackageKit's DNF backend removes those even when autoremove
+/// is not requested). RPM must agree that nothing outside the plan needs any of
+/// it, and no extra may be protected. Other visible applications in the plan are
+/// allowed, but are named separately so the user can agree to them.
 async fn check_removal_plan(
     plan: &[AffectedPackage],
-    inventory: &InventorySnapshot,
+    add_ons: &BTreeSet<(String, String)>,
 ) -> Result<(), OperationError> {
     let has_extras = plan.iter().any(|package| !package.is_target);
-    let (target_alone_erasable, whole_set_erasable) = if has_extras {
+    let is_application = |package: &&AffectedPackage| {
+        package.is_target
+            || add_ons.contains(&(
+                package.package_name.clone(),
+                package.architecture.clone().unwrap_or_default(),
+            ))
+    };
+    let (application_erasable, whole_set_erasable) = if has_extras {
         (
-            rpm_erase_test(plan.iter().filter(|package| package.is_target)).await?,
+            rpm_erase_test(plan.iter().filter(is_application)).await?,
             rpm_erase_test(plan.iter()).await?,
         )
     } else {
@@ -940,9 +1002,8 @@ async fn check_removal_plan(
     };
     match removal_plan_refusal(
         plan,
-        inventory,
         &protected_packages(Path::new(PROTECTED_DIRECTORY)),
-        target_alone_erasable,
+        application_erasable,
         whole_set_erasable,
     ) {
         Some(reason) => Err(operation_error(
@@ -953,12 +1014,30 @@ async fn check_removal_plan(
     }
 }
 
+/// Visible applications, other than the selected package's own, that the plan
+/// would remove.
+fn other_applications(plan: &[AffectedPackage], inventory: &InventorySnapshot) -> Vec<String> {
+    let mut names = plan
+        .iter()
+        .filter(|package| !package.is_target && package.change == PackageChangeKind::Remove)
+        .flat_map(|package| {
+            inventory.applications.iter().filter(|application| {
+                application.source == InstallationSource::Rpm
+                    && application.package_name.as_deref() == Some(&package.package_name)
+            })
+        })
+        .map(|application| application.display_name.clone())
+        .collect::<Vec<_>>();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// Why a removal plan must be refused, or `None` if it may be confirmed.
 fn removal_plan_refusal(
     plan: &[AffectedPackage],
-    inventory: &InventorySnapshot,
     protected: &BTreeSet<String>,
-    target_alone_erasable: bool,
+    application_erasable: bool,
     whole_set_erasable: bool,
 ) -> Option<String> {
     if let Some(package) = plan
@@ -982,17 +1061,8 @@ fn removal_plan_refusal(
                 "It would also remove {name}, a protected system package."
             ));
         }
-        if let Some(application) = inventory.applications.iter().find(|application| {
-            application.source == InstallationSource::Rpm
-                && application.package_name.as_deref() == Some(name)
-        }) {
-            return Some(format!(
-                "It would also remove {}, an application you can see. Uninstall that one first if you no longer need it.",
-                application.display_name
-            ));
-        }
     }
-    if !target_alone_erasable {
+    if !application_erasable {
         return Some(
             "Other installed packages require this one, so removing it would remove them too."
                 .to_owned(),
@@ -1044,34 +1114,134 @@ async fn rpm_erase_test<'a>(
     }
 }
 
-/// Installed packages that would break if `installed` alone were erased.
-async fn required_by(installed: &InstalledPackage) -> Result<Vec<String>, OperationError> {
-    let spec = format!("{}.{}", installed.name, installed.architecture);
-    if !preview::valid_rpm_component(&installed.name)
-        || !preview::valid_rpm_component(&installed.architecture)
-    {
+/// PackageKit IDs for the application and each of its add-ons. Naming them all
+/// means PackageKit is never allowed to pick dependent packages itself.
+async fn removal_package_ids(
+    target_id: &str,
+    add_ons: &BTreeSet<(String, String)>,
+) -> Result<Vec<String>, OperationError> {
+    let mut ids = vec![target_id.to_owned()];
+    for (name, architecture) in add_ons {
+        let installed = query_installed_package(name, architecture)
+            .await?
+            .ok_or_else(|| {
+                operation_error(
+                    OperationErrorCode::InvalidTarget,
+                    &format!("The add-on {name} is no longer installed; create a new preview."),
+                )
+            })?;
+        ids.push(installed_package_id(&installed).await?);
+    }
+    Ok(ids)
+}
+
+/// How many times dependents of dependents are followed.
+const ADD_ON_ROUNDS: usize = 8;
+
+/// The packages that require `installed`, directly or through each other, when
+/// every one of them was built from the same source package. Those are the
+/// application's own add-ons. Anything else that requires it is other software,
+/// and the removal is refused.
+async fn own_add_ons(
+    installed: &InstalledPackage,
+) -> Result<BTreeSet<(String, String)>, OperationError> {
+    let target = (installed.name.clone(), installed.architecture.clone());
+    let mut set = BTreeSet::from([target.clone()]);
+    let target_source = source_packages(&set).await?;
+    for _ in 0..ADD_ON_ROUNDS {
+        let found = missing_from_erase(&set).await?;
+        if found.is_empty() {
+            set.remove(&target);
+            return Ok(set);
+        }
+        let sources = source_packages(&found).await?;
+        let others = foreign_packages(&sources, &target_source);
+        if !others.is_empty() {
+            return Err(operation_error(
+                OperationErrorCode::DependencyResolutionFailed,
+                &required_by_message(&others),
+            ));
+        }
+        set.extend(found);
+    }
+    Err(operation_error(
+        OperationErrorCode::DependencyResolutionFailed,
+        "Too many packages depend on this one for Steward to remove it safely.",
+    ))
+}
+
+/// Names whose source package differs from the application's.
+fn foreign_packages(found: &[(String, String)], target: &[(String, String)]) -> Vec<String> {
+    found
+        .iter()
+        .filter(|(_, source)| !target.iter().any(|(_, own)| own == source))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+fn erase_specs(set: &BTreeSet<(String, String)>) -> Result<Vec<String>, OperationError> {
+    set.iter()
+        .map(|(name, architecture)| {
+            if preview::valid_rpm_component(name) && preview::valid_rpm_component(architecture) {
+                Ok(format!("{name}.{architecture}"))
+            } else {
+                Err(operation_error(
+                    OperationErrorCode::InvalidTarget,
+                    "RPM package name or architecture contains invalid characters.",
+                ))
+            }
+        })
+        .collect()
+}
+
+async fn run_rpm(arguments: &[OsString]) -> Result<std::process::Output, OperationError> {
+    output("rpm", arguments, RPM_QUERY_TIMEOUT)
+        .await
+        .map_err(|error| match error {
+            CommandError::Unavailable(message) => {
+                operation_error(OperationErrorCode::BackendUnavailable, &message)
+            }
+            CommandError::Failed(message) => {
+                operation_error(OperationErrorCode::PreviewFailed, &message)
+            }
+        })
+}
+
+/// `(name, source package)` for each installed package in `set`.
+async fn source_packages(
+    set: &BTreeSet<(String, String)>,
+) -> Result<Vec<(String, String)>, OperationError> {
+    let mut arguments = string_arguments(&["-q", "--qf", "%{NAME}\\t%{SOURCERPM}\\n", "--"]);
+    arguments.extend(erase_specs(set)?.into_iter().map(OsString::from));
+    let result = run_rpm(&arguments).await?;
+    if !result.status.success() {
         return Err(operation_error(
-            OperationErrorCode::InvalidTarget,
-            "RPM package name or architecture contains invalid characters.",
+            OperationErrorCode::PreviewFailed,
+            &format!(
+                "RPM could not read package origins: {}",
+                output_error(&result)
+            ),
         ));
     }
-    let arguments = string_arguments(&["-e", "--test", "--", &spec]);
-    let result =
-        output("rpm", &arguments, RPM_QUERY_TIMEOUT)
-            .await
-            .map_err(|error| match error {
-                CommandError::Unavailable(message) => {
-                    operation_error(OperationErrorCode::BackendUnavailable, &message)
-                }
-                CommandError::Failed(message) => {
-                    operation_error(OperationErrorCode::PreviewFailed, &message)
-                }
-            })?;
+    Ok(String::from_utf8_lossy(&result.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(name, source)| (name.to_owned(), source.to_owned()))
+        .collect())
+}
+
+/// Installed packages outside `set` that would break if `set` were erased.
+async fn missing_from_erase(
+    set: &BTreeSet<(String, String)>,
+) -> Result<BTreeSet<(String, String)>, OperationError> {
+    let mut arguments = string_arguments(&["-e", "--test", "--"]);
+    arguments.extend(erase_specs(set)?.into_iter().map(OsString::from));
+    let result = run_rpm(&arguments).await?;
     if result.status.success() {
-        return Ok(Vec::new());
+        return Ok(BTreeSet::new());
     }
     let dependents = parse_dependents(&String::from_utf8_lossy(&result.stderr));
-    if dependents.is_empty() {
+    if dependents.is_subset(set) {
         return Err(operation_error(
             OperationErrorCode::PreviewFailed,
             &format!(
@@ -1083,19 +1253,22 @@ async fn required_by(installed: &InstalledPackage) -> Result<Vec<String>, Operat
     Ok(dependents)
 }
 
-/// Package names from RPM's "<capability> is needed by (installed) NEVRA" lines.
-fn parse_dependents(stderr: &str) -> Vec<String> {
-    let mut names = stderr
+/// Name and architecture from RPM's "<capability> is needed by (installed)
+/// name-version-release.arch" lines.
+fn parse_dependents(stderr: &str) -> BTreeSet<(String, String)> {
+    stderr
         .lines()
         .filter_map(|line| line.split_once(" is needed by (installed) "))
         .filter_map(|(_, package)| {
-            // name-version-release.arch: the name may itself contain dashes.
-            package.trim().rsplitn(3, '-').nth(2).map(str::to_owned)
+            // The name may itself contain dashes, so split from the right.
+            let mut parts = package.trim().rsplitn(3, '-');
+            let release_and_architecture = parts.next()?;
+            let _version = parts.next()?;
+            let name = parts.next()?;
+            let (_release, architecture) = release_and_architecture.rsplit_once('.')?;
+            Some((name.to_owned(), architecture.to_owned()))
         })
-        .collect::<Vec<_>>();
-    names.sort();
-    names.dedup();
-    names
+        .collect()
 }
 
 fn required_by_message(dependents: &[String]) -> String {
@@ -1532,12 +1705,12 @@ async fn call_transaction(
             )
             .await
             .map_err(|error| map_dbus_error(error.to_string())),
-        PackageKitRequest::SimulateRemove(package_id) => {
+        PackageKitRequest::SimulateRemove(package_ids) => {
             let (flags, allow_deps, autoremove) = remove_options(true);
             proxy
                 .call::<_, _, ()>(
                     "RemovePackages",
-                    &(flags, vec![package_id.to_owned()], allow_deps, autoremove),
+                    &(flags, package_ids.to_vec(), allow_deps, autoremove),
                 )
                 .await
                 .map_err(|error| map_dbus_error(error.to_string()))
@@ -1549,12 +1722,12 @@ async fn call_transaction(
             )
             .await
             .map_err(|error| map_dbus_error(error.to_string())),
-        PackageKitRequest::Remove(package_id) => {
+        PackageKitRequest::Remove(package_ids) => {
             let (flags, allow_deps, autoremove) = remove_options(false);
             proxy
                 .call::<_, _, ()>(
                     "RemovePackages",
-                    &(flags, vec![package_id.to_owned()], allow_deps, autoremove),
+                    &(flags, package_ids.to_vec(), allow_deps, autoremove),
                 )
                 .await
                 .map_err(|error| map_dbus_error(error.to_string()))
@@ -2202,24 +2375,11 @@ mod tests {
         }
     }
 
-    fn no_applications() -> InventorySnapshot {
-        InventorySnapshot {
-            applications: Vec::new(),
-            sources: Vec::new(),
-        }
-    }
-
     #[test]
     fn unused_dependencies_may_be_removed_with_the_application() {
         let plan = [removal("kstars", true), removal("libindi", false)];
         assert_eq!(
-            removal_plan_refusal(
-                &plan,
-                &visible("kstars", "KStars"),
-                &BTreeSet::new(),
-                true,
-                true
-            ),
+            removal_plan_refusal(&plan, &BTreeSet::new(), true, true),
             None
         );
     }
@@ -2227,11 +2387,9 @@ mod tests {
     #[test]
     fn removal_is_refused_when_other_packages_need_it() {
         let plan = [removal("library", true), removal("consumer", false)];
-        let reason = removal_plan_refusal(&plan, &no_applications(), &BTreeSet::new(), false, true)
-            .expect("refused");
+        let reason = removal_plan_refusal(&plan, &BTreeSet::new(), false, true).expect("refused");
         assert!(reason.contains("require this one"), "{reason}");
-        let reason = removal_plan_refusal(&plan, &no_applications(), &BTreeSet::new(), true, false)
-            .expect("refused");
+        let reason = removal_plan_refusal(&plan, &BTreeSet::new(), true, false).expect("refused");
         assert!(reason.contains("still needed"), "{reason}");
     }
 
@@ -2240,24 +2398,24 @@ mod tests {
         let listed = BTreeSet::from(["plasma-desktop".to_owned()]);
         for name in ["plasma-desktop", "glibc", "kernel-core", "systemd-libs"] {
             let plan = [removal("example", true), removal(name, false)];
-            let reason = removal_plan_refusal(&plan, &no_applications(), &listed, true, true)
-                .expect("refused");
+            let reason = removal_plan_refusal(&plan, &listed, true, true).expect("refused");
             assert!(reason.contains(name), "{reason}");
         }
     }
 
     #[test]
-    fn removal_is_refused_when_it_takes_another_visible_application() {
+    fn another_visible_application_is_allowed_but_named() {
         let plan = [removal("example", true), removal("viewer", false)];
-        let reason = removal_plan_refusal(
-            &plan,
-            &visible("viewer", "Photo Viewer"),
-            &BTreeSet::new(),
-            true,
-            true,
-        )
-        .expect("refused");
-        assert!(reason.contains("Photo Viewer"), "{reason}");
+        assert_eq!(
+            removal_plan_refusal(&plan, &BTreeSet::new(), true, true),
+            None
+        );
+        assert_eq!(
+            other_applications(&plan, &visible("viewer", "Photo Viewer")),
+            ["Photo Viewer"]
+        );
+        // The selected package's own entries are not "other" applications.
+        assert!(other_applications(&plan, &visible("example", "Example")).is_empty());
     }
 
     #[test]
@@ -2265,21 +2423,38 @@ mod tests {
         let mut replacement = removal("replacement", false);
         replacement.change = PackageChangeKind::Install;
         let plan = [removal("example", true), replacement];
-        assert!(
-            removal_plan_refusal(&plan, &no_applications(), &BTreeSet::new(), true, true).is_some()
-        );
+        assert!(removal_plan_refusal(&plan, &BTreeSet::new(), true, true).is_some());
     }
 
     #[test]
-    fn names_the_packages_that_require_the_target() {
-        let stderr = "error: Failed dependencies:\n\tlibdolphin.so()(64bit) is needed by (installed) konsole-part-26.04-1.fc44.x86_64\n\tdolphin >= 1 is needed by (installed) plasma-desktop-6.5.0-1.fc44.x86_64\n\tother is needed by (installed) plasma-desktop-6.5.0-1.fc44.x86_64\n";
+    fn reads_name_and_architecture_of_the_packages_that_require_the_target() {
+        let stderr = "error: Failed dependencies:\n\tlibqgis.so()(64bit) is needed by (installed) python3-qgis-3.44.16-1.fc44.x86_64\n\tqgis = 1 is needed by (installed) qgis-grass-3.44.16-1.fc44.x86_64\n\tother is needed by (installed) qgis-grass-3.44.16-1.fc44.x86_64\n";
+        let found = parse_dependents(stderr);
         assert_eq!(
-            parse_dependents(stderr),
-            vec!["konsole-part".to_owned(), "plasma-desktop".to_owned()]
+            found,
+            BTreeSet::from([
+                ("python3-qgis".to_owned(), "x86_64".to_owned()),
+                ("qgis-grass".to_owned(), "x86_64".to_owned()),
+            ])
         );
         assert!(parse_dependents("error: package x is not installed").is_empty());
         let many = (1..=6).map(|n| format!("p{n}")).collect::<Vec<_>>();
         assert!(required_by_message(&many).starts_with("Required by: p1, p2, p3, p4 and 2 more."));
+    }
+
+    #[test]
+    fn only_packages_from_the_same_source_count_as_add_ons() {
+        let own = |name: &str| (name.to_owned(), "qgis-3.44-1.src.rpm".to_owned());
+        let target = [own("qgis")];
+        assert!(foreign_packages(&[own("qgis-grass")], &target).is_empty());
+        let other = (
+            "plasma-desktop".to_owned(),
+            "plasma-6.5-1.src.rpm".to_owned(),
+        );
+        assert_eq!(
+            foreign_packages(&[own("qgis-grass"), other], &target),
+            ["plasma-desktop"]
+        );
     }
 
     #[test]

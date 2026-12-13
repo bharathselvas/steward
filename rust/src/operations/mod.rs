@@ -117,13 +117,20 @@ pub async fn execute_operation(operation_id: String) -> OperationPreview {
     let source = OperationStore::open_default()
         .and_then(|store| store.get(&operation_id))
         .map(|operation| operation.target.source);
+    use crate::inventory::InstallationSource;
     match source {
-        Ok(Some(crate::inventory::InstallationSource::Snap)) => snap::execute(operation_id).await,
-        Ok(Some(crate::inventory::InstallationSource::Rpm)) => rpm::execute(operation_id).await,
-        Ok(Some(crate::inventory::InstallationSource::AppImage)) => {
-            appimage::execute(operation_id).await
-        }
-        _ => flatpak::execute(operation_id).await,
+        Ok(Some(InstallationSource::Rpm)) => rpm::execute(operation_id).await,
+        Ok(Some(InstallationSource::Flatpak)) => flatpak::execute(operation_id).await,
+        Ok(Some(InstallationSource::Snap)) => snap::execute(operation_id).await,
+        Ok(Some(InstallationSource::AppImage)) => appimage::execute(operation_id).await,
+        Ok(None) => flatpak::operation_error_preview(
+            operation_id,
+            OperationError {
+                code: OperationErrorCode::InvalidTarget,
+                message: "The saved operation does not name a package source.".to_owned(),
+            },
+        ),
+        Err(error) => flatpak::operation_error_preview(operation_id, error),
     }
 }
 
@@ -165,79 +172,66 @@ pub async fn recover_interrupted_operations() -> OperationHistorySnapshot {
             };
         }
     };
+    let mut errors = Vec::new();
     for entry in entries {
         if matches!(
             entry.state,
             OperationState::Running | OperationState::PartiallyCompleted
         ) {
-            let operation = match OperationStore::open_default()
-                .and_then(|store| store.get(&entry.operation_id.value))
-            {
-                Ok(operation) => operation,
-                Err(error) => {
-                    return OperationHistorySnapshot {
-                        entries: Vec::new(),
-                        update_all: Vec::new(),
-                        error: Some(error),
-                    };
-                }
-            };
-            if operation.target.source == Some(crate::inventory::InstallationSource::Flatpak)
-                && operation.state == OperationState::Running
-            {
-                if let Err(error) = flatpak::recover_interrupted(operation).await {
-                    return OperationHistorySnapshot {
-                        entries: Vec::new(),
-                        update_all: Vec::new(),
-                        error: Some(error),
-                    };
-                }
-            } else if operation.target.source == Some(crate::inventory::InstallationSource::Snap) {
-                if let Err(error) = snap::recover_interrupted(operation).await {
-                    return OperationHistorySnapshot {
-                        entries: Vec::new(),
-                        update_all: Vec::new(),
-                        error: Some(error),
-                    };
-                }
-            } else if operation.target.source == Some(crate::inventory::InstallationSource::Rpm) {
-                if let Err(error) = rpm::recover_interrupted(operation).await {
-                    return OperationHistorySnapshot {
-                        entries: Vec::new(),
-                        update_all: Vec::new(),
-                        error: Some(error),
-                    };
-                }
-            } else if operation.target.source
-                == Some(crate::inventory::InstallationSource::AppImage)
-            {
-                if let Err(error) = appimage::recover_interrupted(operation).await {
-                    return OperationHistorySnapshot {
-                        entries: Vec::new(),
-                        update_all: Vec::new(),
-                        error: Some(error),
-                    };
-                }
-            } else if operation.state == OperationState::Running {
-                return OperationHistorySnapshot {
-                    entries: Vec::new(),
-                    update_all: Vec::new(),
-                    error: Some(OperationError {
-                        code: OperationErrorCode::ExecutionDisabled,
-                        message: "An interrupted operation uses a backend that cannot be reconciled automatically.".to_owned(),
-                    }),
-                };
+            if let Err(error) = recover_one(&entry.operation_id.value).await {
+                errors.push(error);
             }
         }
     }
     if let Err(error) = update_all::recover_interrupted().await {
-        return OperationHistorySnapshot {
-            entries: Vec::new(),
-            update_all: Vec::new(),
-            error: Some(error),
-        };
+        errors.push(error);
     }
-    operation_history(200)
+    let mut snapshot = operation_history(200);
+    if snapshot.error.is_none() {
+        snapshot.error = summarize_recovery_errors(errors);
+    }
+    snapshot
+}
+
+async fn recover_one(operation_id: &str) -> Result<(), OperationError> {
+    use crate::inventory::InstallationSource;
+    let operation = OperationStore::open_default()?.get(operation_id)?;
+    match operation.target.source {
+        Some(InstallationSource::Rpm) => {
+            rpm::recover_interrupted(operation).await?;
+        }
+        // Flatpak has nothing further to reconcile once it has left `Running`.
+        Some(InstallationSource::Flatpak) => {
+            if operation.state == OperationState::Running {
+                flatpak::recover_interrupted(operation).await?;
+            }
+        }
+        Some(InstallationSource::Snap) => {
+            snap::recover_interrupted(operation).await?;
+        }
+        Some(InstallationSource::AppImage) => {
+            appimage::recover_interrupted(operation).await?;
+        }
+        None => {
+            if operation.state == OperationState::Running {
+                return Err(OperationError {
+                    code: OperationErrorCode::ExecutionDisabled,
+                    message: "An interrupted operation does not name a package source and cannot be reconciled.".to_owned(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The first failure, noting how many others there were.
+fn summarize_recovery_errors(errors: Vec<OperationError>) -> Option<OperationError> {
+    let others = errors.len().saturating_sub(1);
+    let mut first = errors.into_iter().next()?;
+    if others > 0 {
+        first.message = format!("{} ({others} more could not be checked.)", first.message);
+    }
+    Some(first)
 }
 
 pub fn operation_history(limit: u32) -> OperationHistorySnapshot {
@@ -293,6 +287,20 @@ fn update_operation(
 
 #[cfg(test)]
 mod tests {
+    use super::{OperationError, OperationErrorCode};
+
+    #[test]
+    fn recovery_reports_the_first_failure_and_counts_the_rest() {
+        let error = |message: &str| OperationError {
+            code: OperationErrorCode::PersistenceFailed,
+            message: message.to_owned(),
+        };
+        assert!(super::summarize_recovery_errors(Vec::new()).is_none());
+        let summary = super::summarize_recovery_errors(vec![error("first"), error("second")])
+            .expect("summary");
+        assert_eq!(summary.message, "first (1 more could not be checked.)");
+    }
+
     #[test]
     fn generated_operation_ids_are_unique_and_nonempty() {
         let first = super::new_operation_id();

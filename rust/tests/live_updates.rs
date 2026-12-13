@@ -8,6 +8,7 @@ use rust_lib_steward::inventory::{
 use serde_json::Value;
 
 #[test]
+#[ignore = "reads the live system; run with: cargo test -- --ignored"]
 fn live_update_checks_match_read_only_native_interfaces() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -84,7 +85,7 @@ fn live_update_checks_match_read_only_native_interfaces() {
 fn verify_rpm_updates(inventory: &InventorySnapshot, updates: &UpdateSnapshot) {
     let status = source_status(updates, InstallationSource::Rpm, InstallationScope::System);
     let native = match Command::new("dnf5")
-        .args(["check-upgrade", "--json", "--cacheonly"])
+        .args(["check-upgrade", "--json", "--assumeno"])
         .output()
     {
         Ok(output) if output.status.success() || output.status.code() == Some(100) => output,
@@ -97,9 +98,8 @@ fn verify_rpm_updates(inventory: &InventorySnapshot, updates: &UpdateSnapshot) {
         }
     };
     let native: Value = serde_json::from_slice(&native.stdout).expect("DNF5 emits update JSON");
-    let candidates = native["upgrades"]
-        .as_array()
-        .expect("DNF5 upgrades is an array");
+    // DNF omits the key entirely when there is nothing to upgrade.
+    let candidates = native["upgrades"].as_array().cloned().unwrap_or_default();
 
     for result in updates
         .results
@@ -190,9 +190,13 @@ fn verify_flatpak_updates(inventory: &InventorySnapshot, updates: &UpdateSnapsho
                 .find(|result| result.installation_id == application.installation_id)
                 .expect("each Flatpak installation has an update result");
             match &native {
-                None => assert_eq!(
-                    result.status,
-                    UpdateAvailability::CheckFailed,
+                // A disabled remote (an install from a file) is reported as
+                // unsupported; any other failed query as a failed check.
+                None => assert!(
+                    matches!(
+                        result.status,
+                        UpdateAvailability::CheckFailed | UpdateAvailability::Unsupported
+                    ),
                     "failed remote query must not become up-to-date"
                 ),
                 Some(candidates) => {

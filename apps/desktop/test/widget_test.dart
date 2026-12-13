@@ -858,15 +858,83 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('libindi'), findsOneWidget);
-    expect(
-      find.text('1 unused dependency will also be removed.'),
-      findsOneWidget,
-    );
+    expect(find.text('1 other package will also be removed.'), findsOneWidget);
 
     await tester.tap(find.text('Confirm and uninstall'));
     await tester.pumpAndSettle();
     expect(find.text('libindi'), findsNWidgets(2));
     expect(find.text('Remove 2 packages'), findsOneWidget);
+  });
+
+  testWidgets('removing a second application needs its own tick', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: 'rpm:notebook:/usr/share/applications/n.desktop',
+          operationType: OperationType.uninstall,
+          loadPreview: (_, _) async => _rpmRemovalPreview(
+            warnings: const [
+              OperationWarning(
+                code: OperationWarningCode.alsoRemovesApplications,
+                severity: WarningSeverity.critical,
+                message: 'JupyterLab',
+              ),
+            ],
+          ),
+          discardPreview: (id) async =>
+              OperationCommandResult(operationId: OperationId(value: id)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('This also removes: JupyterLab'), findsOneWidget);
+
+    await tester.tap(find.text('Confirm and uninstall'));
+    await tester.pumpAndSettle();
+    VoidCallback? removeAction() => tester
+        .widget<FilledButton>(
+          find.ancestor(
+            of: find.text('Remove 2 packages'),
+            matching: find.byType(FilledButton),
+          ),
+        )
+        .onPressed;
+    expect(removeAction(), isNull);
+
+    await tester.tap(find.text('Also remove JupyterLab'));
+    await tester.pump();
+    expect(removeAction(), isNotNull);
+  });
+
+  testWidgets('no updates never claims the system is certainly current', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UpdatesScreen(
+          loadUpdates: () async => UpdateSnapshot(
+            results: const [],
+            sources: [
+              _updateSource(
+                InstallationSource.rpm,
+                InstallationScope.system,
+                UpdateCheckStatus.checked,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No updates found'), findsOneWidget);
+    expect(find.text('Everything is up to date'), findsNothing);
+    expect(find.textContaining('can be some hours old'), findsOneWidget);
   });
 
   testWidgets('shows update bridge errors with retry', (tester) async {
@@ -1183,6 +1251,7 @@ OperationPreview _rpmRemovalPreview({
   ConfirmationStatus confirmationStatus = ConfirmationStatus.pending,
   OperationError? error,
   OperationResult? result,
+  List<OperationWarning> warnings = const [],
 }) {
   const target = AffectedPackage(
     packageName: 'kstars',
@@ -1213,7 +1282,7 @@ OperationPreview _rpmRemovalPreview({
     dependenciesAdded: const [],
     dependenciesRemoved: const [dependency],
     dependencyEffectsComplete: true,
-    warnings: const [],
+    warnings: warnings,
     authorizationRequirement: AuthorizationRequirement.polkitRequired,
     confirmationStatus: confirmationStatus,
     error: error,

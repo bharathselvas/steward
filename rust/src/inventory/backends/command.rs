@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::process::Output;
+use std::process::{Output, Stdio};
 use std::time::Duration;
 
 use tokio::process::Command;
@@ -19,6 +19,8 @@ pub(crate) async fn output(
     let command = Command::new(program)
         .args(arguments)
         .env("LC_ALL", "C")
+        // Nothing here can answer a prompt, so never wait at one.
+        .stdin(Stdio::null())
         .kill_on_drop(true)
         .output();
 

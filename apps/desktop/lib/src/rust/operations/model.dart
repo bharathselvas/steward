@@ -547,6 +547,10 @@ enum OperationWarningCode {
   dependenciesNotResolved,
   userDataRetention,
   sharedFileRisk,
+
+  /// The removal also takes applications the user can see. The warning's
+  /// message is the list of their names, and confirming needs a second yes.
+  alsoRemovesApplications,
   humanReadablePreview,
   authorizationUnavailable,
 }

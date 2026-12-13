@@ -12,7 +12,7 @@ until you have seen what will happen and confirmed it.
 ## Download
 
 Get the RPM from the [latest release](https://github.com/bharathselvas/steward/releases/latest),
-then run `sudo dnf install ./steward-1.0.0-1.x86_64.rpm`.
+then run `sudo dnf install ./steward-1.0.1-1.x86_64.rpm`.
 
 ## About
 
@@ -77,6 +77,8 @@ dependencies first. From the repository root:
 ```sh
 bash scripts/generate-bridge.sh
 (cd rust && cargo fmt --check && cargo test)
+# Tests that read the live Fedora system are skipped by default:
+(cd rust && cargo test --test live_inventory --test live_updates --test live_flatpak_preview -- --ignored)
 (cd apps/desktop && flutter pub get && flutter analyze && flutter test)
 (cd rust && cargo build --release)
 (cd apps/desktop && flutter test integration_test -d linux)

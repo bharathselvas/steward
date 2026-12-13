@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:steward/src/rust/api.dart';
 import 'package:steward/src/rust/frb_generated.dart';
+import 'package:steward/src/rust/inventory/model.dart';
 import 'package:steward/src/rust/operations/model.dart';
 
 void main() {
@@ -12,12 +13,22 @@ void main() {
   ) async {
     await RustLib.init();
     final inventory = await installedApplications();
-    final targets = inventory.applications
-        .where((application) => application.packageName == 'bleachbit')
-        .toList();
-    expect(targets, isNotEmpty, reason: 'BleachBit is installed on this host');
+    final targets = inventory.applications.where(
+      (application) => application.source == InstallationSource.rpm,
+    );
+    expect(targets, isNotEmpty, reason: 'at least one RPM application');
 
-    final target = targets.first;
+    // Apps that other packages require are refused before PackageKit is asked,
+    // so look for one that reaches a transaction plan.
+    var target = targets.first;
+    for (final candidate in targets.take(15)) {
+      target = candidate;
+      final probe = await previewOperation(
+        installationId: candidate.installationId,
+        operationType: OperationType.uninstall,
+      );
+      if (probe.affectedPackages.isNotEmpty) break;
+    }
     final preview = await previewOperation(
       installationId: target.installationId,
       operationType: OperationType.uninstall,

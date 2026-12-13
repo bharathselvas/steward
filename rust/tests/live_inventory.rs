@@ -7,6 +7,7 @@ use rust_lib_steward::inventory::{
 use serde_json::Value;
 
 #[test]
+#[ignore = "reads the live system; run with: cargo test -- --ignored"]
 fn live_inventory_matches_read_only_system_interfaces() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

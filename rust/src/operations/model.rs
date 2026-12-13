@@ -114,6 +114,9 @@ pub enum OperationWarningCode {
     DependenciesNotResolved,
     UserDataRetention,
     SharedFileRisk,
+    /// The removal also takes applications the user can see. The warning's
+    /// message is the list of their names, and confirming needs a second yes.
+    AlsoRemovesApplications,
     HumanReadablePreview,
     AuthorizationUnavailable,
 }

@@ -346,6 +346,16 @@ class _OperationPreviewScreenState extends State<OperationPreviewScreen> {
               ),
               const SizedBox(height: Space.xl),
               _statusBanner(preview, capabilities),
+              if (_otherApplications(preview) case final names?) ...[
+                const SizedBox(height: Space.md),
+                NoticeBanner(
+                  tone: Tone.error,
+                  icon: Icons.warning_amber_rounded,
+                  title: 'This also removes: $names',
+                  message:
+                      'Removing ${preview.target.displayName ?? 'this application'} leaves them unused.',
+                ),
+              ],
               if (_cancellationMessage != null) ...[
                 const SizedBox(height: Space.md),
                 NoticeBanner(
@@ -400,9 +410,11 @@ class _OperationPreviewScreenState extends State<OperationPreviewScreen> {
                   ),
                 ),
               ),
-              if (preview.warnings.isNotEmpty) ...[
+              if (preview.warnings.any(_isGeneralWarning)) ...[
                 const SectionTitle('Things to know'),
-                for (final warning in preview.warnings) ...[
+                for (final warning in preview.warnings.where(
+                  _isGeneralWarning,
+                )) ...[
                   NoticeBanner(
                     tone: warning.severity == WarningSeverity.critical
                         ? Tone.error
@@ -655,7 +667,7 @@ class _OperationPreviewScreenState extends State<OperationPreviewScreen> {
           Icons.remove_circle_outline,
           _isUpdate
               ? '${plural(removed, 'other package')} will be removed.'
-              : '${plural(removed, 'unused dependency', 'unused dependencies')} will also be removed.',
+              : '${plural(removed, 'other package')} will also be removed.',
         ),
       );
     }
@@ -792,6 +804,19 @@ class _OperationPreviewScreenState extends State<OperationPreviewScreen> {
   }
 }
 
+/// Names of other visible applications this removal takes with it, if any.
+String? _otherApplications(OperationPreview preview) {
+  for (final warning in preview.warnings) {
+    if (warning.code == OperationWarningCode.alsoRemovesApplications) {
+      return warning.message;
+    }
+  }
+  return null;
+}
+
+bool _isGeneralWarning(OperationWarning warning) =>
+    warning.code != OperationWarningCode.alsoRemovesApplications;
+
 /// The preview was rejected before anything was confirmed or run.
 bool _wasRefused(OperationPreview preview) =>
     preview.confirmationStatus != ConfirmationStatus.confirmed &&
@@ -868,7 +893,8 @@ String _warningTitle(OperationWarningCode code) => switch (code) {
   OperationWarningCode.dependenciesNotResolved =>
     'Dependencies not fully resolved',
   OperationWarningCode.userDataRetention => 'About your data',
-  OperationWarningCode.sharedFileRisk => 'Shared files',
+  OperationWarningCode.sharedFileRisk => 'Also affected',
+  OperationWarningCode.alsoRemovesApplications => 'This also removes',
   OperationWarningCode.humanReadablePreview => 'Backend summary',
   OperationWarningCode.authorizationUnavailable => 'Authorization unavailable',
 };
@@ -998,7 +1024,7 @@ class _TechnicalDetails extends StatelessWidget {
 }
 
 /// Second, explicit confirmation listing the exact identity of the change.
-class _ConfirmOperationDialog extends StatelessWidget {
+class _ConfirmOperationDialog extends StatefulWidget {
   const _ConfirmOperationDialog({
     required this.preview,
     required this.isUpdate,
@@ -1008,7 +1034,18 @@ class _ConfirmOperationDialog extends StatelessWidget {
   final bool isUpdate;
 
   @override
+  State<_ConfirmOperationDialog> createState() =>
+      _ConfirmOperationDialogState();
+}
+
+class _ConfirmOperationDialogState extends State<_ConfirmOperationDialog> {
+  bool _acceptsOtherApplications = false;
+
+  @override
   Widget build(BuildContext context) {
+    final preview = widget.preview;
+    final isUpdate = widget.isUpdate;
+    final otherApplications = _otherApplications(preview);
     final source = preview.target.source;
     final isSnap = source == InstallationSource.snap;
     final isFlatpak = source == InstallationSource.flatpak;
@@ -1106,12 +1143,24 @@ class _ConfirmOperationDialog extends StatelessWidget {
               if (extras.isNotEmpty) ...[
                 const SizedBox(height: Space.md),
                 Text(
-                  'These ${plural(extras.length, 'package')} will be removed too, because nothing else needs them:',
+                  'These ${plural(extras.length, 'package')} will be removed too (add-ons of this app, or nothing else needs them):',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: Space.xs),
                 SelectableText(
                   extras.map((package) => package.packageName).join(', '),
+                ),
+              ],
+              if (otherApplications != null) ...[
+                const SizedBox(height: Space.md),
+                CheckboxListTile(
+                  value: _acceptsOtherApplications,
+                  onChanged: (value) => setState(
+                    () => _acceptsOtherApplications = value ?? false,
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Also remove $otherApplications'),
                 ),
               ],
               for (final note in notes) ...[
@@ -1134,7 +1183,9 @@ class _ConfirmOperationDialog extends StatelessWidget {
                   backgroundColor: scheme.error,
                   foregroundColor: scheme.onError,
                 ),
-          onPressed: () => Navigator.pop(context, true),
+          onPressed: otherApplications != null && !_acceptsOtherApplications
+              ? null
+              : () => Navigator.pop(context, true),
           child: Text(
             isUpdate
                 ? 'Confirm update'

@@ -377,7 +377,13 @@ class _OperationHistoryDetailsScreenState
                       title: 'Warnings shown before confirmation',
                       children: [
                         for (final warning in operation.warnings)
-                          InfoRow('Warning', warning.message),
+                          InfoRow(
+                            warning.code ==
+                                    OperationWarningCode.alsoRemovesApplications
+                                ? 'Also removes'
+                                : 'Warning',
+                            warning.message,
+                          ),
                       ],
                     ),
                   ],

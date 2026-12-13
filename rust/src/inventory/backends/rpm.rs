@@ -17,8 +17,21 @@ use crate::inventory::updates::{
 };
 
 const RPM_TIMEOUT: Duration = Duration::from_secs(8);
-const DNF_TIMEOUT: Duration = Duration::from_secs(60);
+/// Allows for downloading repository information the first time.
+const DNF_TIMEOUT: Duration = Duration::from_secs(150);
+const DNF_CACHED_TIMEOUT: Duration = Duration::from_secs(60);
+const DNF_KEY_NOTE: &str = "A repository's signing key has not been accepted, so its updates are not checked. Run `dnf check-upgrade` in a terminal to review the key.";
+const DNF_OUTDATED_NOTE: &str = "Could not download new repository information, so RPM updates may be missing. Check again later.";
 const RPM_QUERY_FORMAT: &str = "%{NAME}\t%{EVR}\t%{ARCH}\t%{VENDOR}\t%{SIZE}\n";
+fn asked_to_import_a_key(stderr: &[u8]) -> bool {
+    String::from_utf8_lossy(stderr).contains("PGP key")
+}
+
+/// `check-upgrade` exits with 100 when updates are available.
+fn dnf_succeeded(output: &std::process::Output) -> bool {
+    output.status.success() || output.status.code() == Some(100)
+}
+
 /// A timeout almost always means dnf5 is waiting for the system package lock.
 fn explain_dnf_failure(message: String) -> String {
     if message.contains("timed out") {
@@ -31,7 +44,7 @@ fn explain_dnf_failure(message: String) -> String {
 }
 
 const DNF_METADATA_NOTE: &str =
-    "Used cached DNF repository metadata; metadata freshness was not verified.";
+    "Repository information is refreshed when it expires, so it can be some hours old.";
 
 #[derive(Debug, Deserialize)]
 struct DnfUpdateList {
@@ -158,8 +171,34 @@ pub(crate) async fn check_updates(
         );
     }
 
-    let args = string_arguments(&["check-upgrade", "--json", "--cacheonly"]);
-    let result = match output("dnf5", &args, DNF_TIMEOUT).await {
+    // Not `--cacheonly`: as an ordinary user that reads a private cache which
+    // nothing else refreshes, so updates could be missed for days. DNF only
+    // downloads once that cache has expired.
+    let mut result = output(
+        "dnf5",
+        // `--assumeno`: never accept a repository signing key for the user.
+        &string_arguments(&["check-upgrade", "--json", "--assumeno"]),
+        DNF_TIMEOUT,
+    )
+    .await;
+    // A slow or offline download must not hide updates that are already known.
+    let mut outdated = false;
+    if !matches!(&result, Ok(output) if dnf_succeeded(output))
+        && !matches!(result, Err(CommandError::Unavailable(_)))
+    {
+        let cached = output(
+            "dnf5",
+            &string_arguments(&["check-upgrade", "--json", "--cacheonly"]),
+            DNF_CACHED_TIMEOUT,
+        )
+        .await;
+        if matches!(&cached, Ok(output) if dnf_succeeded(output)) {
+            outdated = true;
+            result = cached;
+        }
+    }
+    let unaccepted_key = matches!(&result, Ok(output) if asked_to_import_a_key(&output.stderr));
+    let result = match result {
         Ok(result) => result,
         Err(CommandError::Unavailable(message)) => {
             let error = update_error(UpdateErrorCode::ToolUnavailable, message);
@@ -190,7 +229,7 @@ pub(crate) async fn check_updates(
             );
         }
     };
-    if !result.status.success() && result.status.code() != Some(100) {
+    if !dnf_succeeded(&result) {
         let error = update_error(UpdateErrorCode::QueryFailed, output_error(&result));
         return BackendUpdateResult::failed(
             source.clone(),
@@ -234,6 +273,25 @@ pub(crate) async fn check_updates(
         let (update, missing) = update_record_for_application(application, &updates.upgrades);
         missing_metadata |= missing;
         results.push(update);
+    }
+
+    let warning = if outdated {
+        Some(DNF_OUTDATED_NOTE)
+    } else if unaccepted_key {
+        Some(DNF_KEY_NOTE)
+    } else {
+        None
+    };
+    if let Some(warning) = warning {
+        let error = update_error(UpdateErrorCode::MetadataUnavailable, warning);
+        return BackendUpdateResult::partial(
+            source,
+            scope,
+            results,
+            checked_at_epoch_ms,
+            warning.to_owned(),
+            Some(error),
+        );
     }
 
     if missing_metadata || inventory_partial {
@@ -473,6 +531,16 @@ mod tests {
                 ..ApplicationMetadata::default()
             },
         )
+    }
+
+    #[test]
+    fn notices_a_repository_waiting_for_its_signing_key() {
+        assert!(asked_to_import_a_key(
+            b"Importing OpenPGP key 0x62E492D6:\nIs this ok [y/N]: "
+        ));
+        assert!(!asked_to_import_a_key(
+            b"Updating and loading repositories:"
+        ));
     }
 
     #[test]

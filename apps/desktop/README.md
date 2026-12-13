@@ -61,9 +61,15 @@ Steward does not assume it succeeded.
   change. PackageKit's DNF backend also removes dependencies that would be
   left unused, even though Steward does not request autoremove. Such a plan is
   offered, with every package listed, only if `rpm -e --test` confirms that no
-  other installed package needs them, none is a protected system package, and
-  none provides a visible application. Otherwise the uninstall is refused.
-  Execution repeats these checks, binds
+  other installed package needs them and none is a protected system package.
+  Otherwise the uninstall is refused. If the plan also removes another
+  application that has a menu entry, it is named on the review screen and must
+  be ticked separately before confirming.
+  Add-ons of an application (packages that require it and were built from the
+  same source package) are removed with it and named in the removal request,
+  so PackageKit is never allowed to choose dependent packages itself. Anything
+  else that requires the application blocks the uninstall. Execution repeats
+  these checks, binds
   to the simulated plan and installed version, uses PackageKit/Polkit
   authorization, tracks the transaction ID, supports a cancellation request,
   and verifies the resulting RPM state. Previews do not refresh metadata and
@@ -230,6 +236,8 @@ From the repository root, run:
 
 ```sh
 (cd rust && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings && cargo build --release)
+# Tests that read the live Fedora system are skipped by default:
+(cd rust && cargo test --test live_inventory --test live_updates --test live_flatpak_preview -- --ignored)
 (cd apps/desktop && flutter pub get && flutter analyze && flutter test)
 (cd apps/desktop && flutter test integration_test -d linux)
 (cd apps/desktop && flutter build linux --release)

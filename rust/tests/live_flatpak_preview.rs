@@ -42,6 +42,7 @@ impl Drop for IsolatedHistory {
 }
 
 #[tokio::test]
+#[ignore = "reads the live system; run with: cargo test -- --ignored"]
 async fn live_system_flatpak_uninstall_preview_is_scoped_and_cancellable() {
     let _history = IsolatedHistory::new();
     let inventory = rust_lib_steward::inventory::discover().await;

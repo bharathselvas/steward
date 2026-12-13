@@ -1297,8 +1297,9 @@ impl SseDecode for crate::operations::model::OperationWarningCode {
             2 => crate::operations::model::OperationWarningCode::DependenciesNotResolved,
             3 => crate::operations::model::OperationWarningCode::UserDataRetention,
             4 => crate::operations::model::OperationWarningCode::SharedFileRisk,
-            5 => crate::operations::model::OperationWarningCode::HumanReadablePreview,
-            6 => crate::operations::model::OperationWarningCode::AuthorizationUnavailable,
+            5 => crate::operations::model::OperationWarningCode::AlsoRemovesApplications,
+            6 => crate::operations::model::OperationWarningCode::HumanReadablePreview,
+            7 => crate::operations::model::OperationWarningCode::AuthorizationUnavailable,
             _ => unreachable!("Invalid variant for OperationWarningCode: {}", inner),
         };
     }
@@ -2627,8 +2628,9 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationWarnin
             Self::DependenciesNotResolved => 2.into_dart(),
             Self::UserDataRetention => 3.into_dart(),
             Self::SharedFileRisk => 4.into_dart(),
-            Self::HumanReadablePreview => 5.into_dart(),
-            Self::AuthorizationUnavailable => 6.into_dart(),
+            Self::AlsoRemovesApplications => 5.into_dart(),
+            Self::HumanReadablePreview => 6.into_dart(),
+            Self::AuthorizationUnavailable => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -3684,8 +3686,9 @@ impl SseEncode for crate::operations::model::OperationWarningCode {
                 crate::operations::model::OperationWarningCode::DependenciesNotResolved => 2,
                 crate::operations::model::OperationWarningCode::UserDataRetention => 3,
                 crate::operations::model::OperationWarningCode::SharedFileRisk => 4,
-                crate::operations::model::OperationWarningCode::HumanReadablePreview => 5,
-                crate::operations::model::OperationWarningCode::AuthorizationUnavailable => 6,
+                crate::operations::model::OperationWarningCode::AlsoRemovesApplications => 5,
+                crate::operations::model::OperationWarningCode::HumanReadablePreview => 6,
+                crate::operations::model::OperationWarningCode::AuthorizationUnavailable => 7,
                 _ => {
                     unimplemented!("");
                 }

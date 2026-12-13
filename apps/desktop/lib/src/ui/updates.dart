@@ -373,14 +373,14 @@ class _UpdatesHero extends StatelessWidget {
     final hasUpdates = availableCount > 0;
     final title = hasUpdates
         ? '${plural(availableCount, 'update')} available'
-        : incomplete
-        ? 'No updates found'
-        : 'Everything is up to date';
+        : 'No updates found';
     final subtitle = [
       if (hasUpdates) 'You review every change before anything is installed.',
       if (!hasUpdates && incomplete)
         'Some apps could not be checked; see below.',
       if (checkedAt != null) 'Checked ${relativeTime(checkedAt!)}.',
+      if (!hasUpdates && !incomplete)
+        'Repository information can be some hours old.',
     ].join(' ');
 
     return Card(

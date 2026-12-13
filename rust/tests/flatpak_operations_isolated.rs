@@ -51,6 +51,7 @@ fn restore_env(name: &str, value: Option<OsString>) {
 }
 
 #[tokio::test]
+#[ignore = "reads the live system; run with: cargo test -- --ignored"]
 async fn isolated_flatpak_update_and_uninstall_preserve_app_data() {
     let environment = IsolatedEnvironment::new();
     if !environment.base.join("repo").is_dir()
