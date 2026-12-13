@@ -1,5 +1,7 @@
+#[cfg(test)]
 use std::time::Duration;
 
+#[cfg(test)]
 use crate::inventory::backends::command::{output, string_arguments, CommandError};
 use crate::inventory::model::{InstallationScope, InstallationSource, InstalledApplication};
 use crate::inventory::updates::{
@@ -7,23 +9,43 @@ use crate::inventory::updates::{
 };
 use crate::inventory::{self};
 
+#[cfg(test)]
+use super::model::{AffectedPackage, PackageChangeKind};
 use super::model::{
-    AffectedPackage, AuthorizationRequirement, ConfirmationStatus, OperationError,
-    OperationErrorCode, OperationOutcome, OperationPreview, OperationResult, OperationState,
-    OperationTarget, OperationType, OperationWarning, OperationWarningCode, PackageChangeKind,
-    PreviewStatus, WarningSeverity,
+    AuthorizationRequirement, ConfirmationStatus, OperationError, OperationErrorCode,
+    OperationOutcome, OperationPreview, OperationResult, OperationState, OperationTarget,
+    OperationType, OperationWarning, OperationWarningCode, PreviewStatus, WarningSeverity,
 };
 use super::store::OperationStore;
 
+#[cfg(test)]
+#[allow(dead_code)]
 const DNF_PREVIEW_TIMEOUT: Duration = Duration::from_secs(60);
+#[cfg(test)]
+#[allow(dead_code)]
 const MAX_PREVIEW_TEXT_CHARS: usize = 16_384;
 
 pub async fn preview_operation(
     installation_id: String,
     operation_type: OperationType,
 ) -> OperationPreview {
-    let operation_id = super::new_operation_id();
     let inventory = inventory::discover().await;
+    let update_snapshot = if operation_type == OperationType::Update {
+        Some(check_for_updates_with_inventory(inventory.clone()).await)
+    } else {
+        None
+    };
+    preview_operation_with_inventory(installation_id, operation_type, inventory, update_snapshot)
+        .await
+}
+
+pub(crate) async fn preview_operation_with_inventory(
+    installation_id: String,
+    operation_type: OperationType,
+    inventory: crate::inventory::InventorySnapshot,
+    update_snapshot: Option<UpdateSnapshot>,
+) -> OperationPreview {
+    let operation_id = super::new_operation_id();
     let application = match resolve_installation(&inventory, &installation_id) {
         Ok(application) => application.clone(),
         Err(error) => {
@@ -35,6 +57,7 @@ pub async fn preview_operation(
                     display_name: None,
                     source: None,
                     scope: None,
+                    installation_location: None,
                     application_identifier: None,
                     architecture: None,
                     branch: None,
@@ -62,12 +85,6 @@ pub async fn preview_operation(
         target_from_application(&application),
         authorization_for(&application),
     );
-    let update_snapshot = if operation_type == OperationType::Update {
-        Some(check_for_updates_with_inventory(inventory).await)
-    } else {
-        None
-    };
-
     preview = match operation_type {
         OperationType::Update => match update_snapshot
             .as_ref()
@@ -76,7 +93,7 @@ pub async fn preview_operation(
             Some(update)
                 if update.source == application.source && update.scope == application.scope =>
             {
-                preview_update(preview, &application, update).await
+                preview_update(preview, &application, update, &inventory).await
             }
             Some(_) => failed_preview_from(
                 preview,
@@ -92,17 +109,18 @@ pub async fn preview_operation(
             ),
         },
         OperationType::Uninstall => match &application.source {
-            InstallationSource::Rpm => preview_dnf5(preview, &application, None).await,
+            InstallationSource::Rpm => {
+                super::rpm::build_preview(preview, &application, None, &inventory).await
+            }
             InstallationSource::Flatpak => {
                 super::flatpak::build_preview(preview, &application, None).await
             }
-            InstallationSource::Snap => super::snap::build_preview(preview, &application, None).await,
-            InstallationSource::AppImage => unsupported_preview(
-                preview,
-                "AppImage removal is unsupported until managed ownership of the launcher, binary, and shared references can be proven.",
-                OperationWarningCode::SharedFileRisk,
-                "No desktop entry, AppImage file, or user data will be removed.",
-            ),
+            InstallationSource::Snap => {
+                super::snap::build_preview(preview, &application, None).await
+            }
+            InstallationSource::AppImage => {
+                super::appimage::build_preview(preview, &application, &inventory)
+            }
         },
     };
     persist_preview(preview)
@@ -112,10 +130,13 @@ async fn preview_update(
     preview: OperationPreview,
     application: &InstalledApplication,
     update: &UpdateRecord,
+    inventory: &crate::inventory::InventorySnapshot,
 ) -> OperationPreview {
     match &update.status {
         UpdateAvailability::Available => match &application.source {
-            InstallationSource::Rpm => preview_dnf5(preview, application, Some(update)).await,
+            InstallationSource::Rpm => {
+                super::rpm::build_preview(preview, application, Some(update), inventory).await
+            }
             InstallationSource::Flatpak => {
                 super::flatpak::build_preview(preview, application, Some(update)).await
             }
@@ -208,6 +229,8 @@ fn incomplete_candidate_preview(
     preview
 }
 
+#[cfg(test)]
+#[allow(dead_code)]
 async fn preview_dnf5(
     mut preview: OperationPreview,
     application: &InstalledApplication,
@@ -328,12 +351,14 @@ async fn preview_dnf5(
     preview
 }
 
+#[cfg(test)]
 struct ParsedDnfChanges {
     packages: Vec<AffectedPackage>,
     dependencies_added: Vec<AffectedPackage>,
     dependencies_removed: Vec<AffectedPackage>,
 }
 
+#[cfg(test)]
 fn parse_dnf_package_changes(
     output: &str,
     target_package: &str,
@@ -408,6 +433,7 @@ fn parse_dnf_package_changes(
     }
 }
 
+#[cfg(test)]
 fn dnf_section(line: &str) -> Option<(PackageChangeKind, bool)> {
     let header = line.strip_suffix(':')?;
     Some(match header {
@@ -427,7 +453,7 @@ fn dnf_section(line: &str) -> Option<(PackageChangeKind, bool)> {
     })
 }
 
-fn valid_rpm_component(value: &str) -> bool {
+pub(crate) fn valid_rpm_component(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 255
         && value.as_bytes()[0].is_ascii_alphanumeric()
@@ -436,6 +462,7 @@ fn valid_rpm_component(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
 }
 
+#[cfg(test)]
 fn parse_disk_space_impact(output: &str) -> Option<super::model::DiskSpaceImpact> {
     let line = output
         .lines()
@@ -456,6 +483,7 @@ fn parse_disk_space_impact(output: &str) -> Option<super::model::DiskSpaceImpact
     })
 }
 
+#[cfg(test)]
 fn parse_size_bytes(value: &str, unit: &str) -> Option<i64> {
     let value = value.parse::<f64>().ok()?;
     if !value.is_finite() || value < 0.0 {
@@ -496,6 +524,8 @@ pub(crate) fn resolve_installation<'a>(
     Ok(application)
 }
 
+#[cfg(test)]
+#[allow(dead_code)]
 fn command_output(stdout: &[u8], stderr: &[u8]) -> String {
     let stdout = String::from_utf8_lossy(stdout);
     let stderr = String::from_utf8_lossy(stderr);
@@ -515,6 +545,7 @@ pub(crate) fn target_from_application(application: &InstalledApplication) -> Ope
         display_name: Some(application.display_name.clone()),
         source: Some(application.source.clone()),
         scope: Some(application.scope.clone()),
+        installation_location: application.installation_location.clone(),
         application_identifier: application.application_identifier.clone(),
         architecture: application.architecture.clone(),
         branch: application.branch.clone(),
@@ -533,7 +564,7 @@ pub(crate) fn target_from_application(application: &InstalledApplication) -> Ope
 pub(crate) fn authorization_for(application: &InstalledApplication) -> AuthorizationRequirement {
     match (&application.source, &application.scope) {
         (InstallationSource::Rpm, InstallationScope::System) => {
-            AuthorizationRequirement::PolkitUnavailable
+            AuthorizationRequirement::PolkitRequired
         }
         (InstallationSource::Flatpak, InstallationScope::System)
         | (InstallationSource::Snap, InstallationScope::System) => {
@@ -571,6 +602,7 @@ pub(crate) fn empty_preview(
         result: None,
         error: None,
         snap_change_id: None,
+        packagekit_transaction_id: None,
         preview_text: None,
         started_at_epoch_ms: super::timestamp_epoch_ms(),
         completed_at_epoch_ms: None,
@@ -688,6 +720,7 @@ fn persist_preview(preview: OperationPreview) -> OperationPreview {
     }
 }
 
+#[allow(dead_code)]
 trait PreviewText {
     fn with_preview_text(self, text: String) -> Self;
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:steward/main.dart';
 import 'package:steward/src/rust/api.dart';
 import 'package:steward/src/rust/frb_generated.dart';
+import 'package:steward/src/rust/inventory/model.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +27,9 @@ void main() {
       inventory.applications.every(
         (application) =>
             !application.management.canUpdate &&
-            !application.management.canUninstall,
+            // Only user-owned AppImages are marked removable at discovery.
+            (!application.management.canUninstall ||
+                application.source == InstallationSource.appImage),
       ),
       isTrue,
     );

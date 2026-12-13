@@ -57,6 +57,26 @@ pub fn operation_status(operation_id: String) -> crate::operations::OperationPre
     crate::operations::operation_status(operation_id)
 }
 
+pub async fn preview_update_all() -> crate::operations::UpdateAllPreview {
+    crate::operations::preview_update_all().await
+}
+
+pub fn update_all_status(operation_id: String) -> crate::operations::UpdateAllPreview {
+    crate::operations::update_all_status(operation_id)
+}
+
+pub fn confirm_update_all(operation_id: String) -> crate::operations::UpdateAllCommandResult {
+    crate::operations::confirm_update_all(operation_id)
+}
+
+pub async fn cancel_update_all(operation_id: String) -> crate::operations::UpdateAllCommandResult {
+    crate::operations::cancel_update_all(operation_id).await
+}
+
+pub async fn execute_update_all(operation_id: String) -> crate::operations::UpdateAllPreview {
+    crate::operations::execute_update_all(operation_id).await
+}
+
 pub async fn recover_interrupted_operations() -> crate::operations::OperationHistorySnapshot {
     crate::operations::recover_interrupted_operations().await
 }

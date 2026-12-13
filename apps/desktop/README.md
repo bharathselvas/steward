@@ -1,6 +1,6 @@
 # Steward Linux Application Manager
 
-The desktop project targets Flutter 3.50.0 (Dart 3.14.0), Rust stable, and
+The desktop project targets Flutter 3.50.x (Dart 3.14.x), Rust stable, and
 `flutter_rust_bridge` 2.13.0. The FRB runtime and code generator are pinned to
 2.13.0.
 
@@ -12,9 +12,8 @@ The desktop project targets Flutter 3.50.0 (Dart 3.14.0), Rust stable, and
   `Type=Application`, a name, and an `Exec` field are shown; `Hidden` and
   `NoDisplay` entries are excluded. This avoids presenting every library or
   dependency as an application, but omits command-line-only packages and
-  applications without desktop launchers. DNF5 daemon and development
-  interfaces were not installed on the target Fedora system, so inventory
-  uses RPM's installed-package database rather than libdnf5.
+  applications without desktop launchers. Inventory uses RPM's installed
+  package database; PackageKit's DNF5 backend is used for transactions.
 - **Flatpak:** Reads `flatpak list --json --app` separately for user and system
   installations, excluding runtimes. `flatpak info --show-location` supplies
   installation locations; the list supplies IDs, versions, architecture,
@@ -31,11 +30,16 @@ The desktop project targets Flutter 3.50.0 (Dart 3.14.0), Rust stable, and
 
 Each source reports availability independently, so one backend failure does
 not suppress other results. Installation IDs remain source-specific and
-separate across scopes or launchers. Storage is explicitly **not measured**.
+separate across scopes or launchers. Storage distinguishes measured,
+manager-reported estimates, and unknown values. The AppImage file size is
+measured exactly; RPM installed package size, Flatpak reported size, and Snap
+installed size are estimates. Shared dependencies, caches, user data, and
+complete per-application totals remain unknown to avoid double counting.
 
-## Operations (Milestones 3C and 3D)
+## Operations
 
-Flatpak update and uninstall workflows are implemented. A request must resolve
+Flatpak, Snap, RPM, and managed AppImage uninstall workflows are implemented.
+A request must resolve
 to one current inventory `installation_id`; display names and application IDs
 are not accepted as operation targets. Before execution, Steward re-queries
 inventory and Flatpak's installed ref, origin, architecture, branch, scope, and
@@ -50,16 +54,22 @@ timestamps, outcome, and structured errors in
 `Running` after restart is reconciled against the actual installation state;
 Steward does not assume it succeeded.
 
-- **RPM / DNF5:** A package-scoped `dnf5 --assumeno --cacheonly upgrade/remove`
-  preview runs as the normal user. It never uses an affirmative option and
-  does not refresh metadata. DNF5 on the target does not provide structured
-  transaction output, so its `LC_ALL=C` output is parsed for direct package
-  changes and the full text is shown for inspection. Such previews are always
-  marked incomplete; dependency effects or sizes are not inferred when absent.
-  An observed Fedora 44 removal preview for `bleachbit` listed removal of
-  `bleachbit` and unused dependency `python3-chardet`, estimated 27 MiB freed,
-  then reported “Operation aborted by the user.” The command exited nonzero
-  after the explicit `--assumeno` abort; no package transaction was applied.
+- **RPM / DNF5:** RPM inventory and update candidates use the installed RPM
+  database and DNF5 update metadata. Transactions use PackageKit's DNF5
+  backend over system D-Bus. Exact PackageKit package IDs are resolved and
+  simulated before confirmation; the plan lists every reported package
+  change. PackageKit's DNF backend also removes dependencies that would be
+  left unused, even though Steward does not request autoremove. Such a plan is
+  offered, with every package listed, only if `rpm -e --test` confirms that no
+  other installed package needs them, none is a protected system package, and
+  none provides a visible application. Otherwise the uninstall is refused.
+  Execution repeats these checks, binds
+  to the simulated plan and installed version, uses PackageKit/Polkit
+  authorization, tracks the transaction ID, supports a cancellation request,
+  and verifies the resulting RPM state. Previews do not refresh metadata and
+  cannot predict package scriptlet effects or complete disk-space impact.
+  System authorization prompts and destructive tests require a disposable
+  Fedora fixture.
 - **Flatpak:** Uses the installed Flatpak CLI at `/usr/bin/flatpak`; no shell
   is involved and arguments are passed separately. The app ID, branch,
   architecture, and `--user` or `--system` scope come from the validated
@@ -161,8 +171,29 @@ Steward does not assume it succeeded.
   was active was attempted, but the short transaction completed before the
   process-kill request reached it; active-change process interruption remains
   unverified. No host Snap installation or host Snap data was modified.
-- **AppImage:** Update and uninstall previews are unsupported. No updater
-  metadata is invented, and no desktop entry, binary, or user data is removed.
+- **AppImage:** Discovery is limited to XDG desktop entries and does not
+  execute images or scan the filesystem. Automatic updates remain unsupported
+  unless a trusted updater and metadata are registered. Uninstall is enabled
+  only for a unique user installation whose AppImage is inside the user's home
+  directory and whose direct launcher is under the user's XDG applications
+  directory. The preview names both files; execution revalidates
+  their identity and AppImage magic, removes only those files, and preserves
+  user data. Shared, symlinked, or unmanaged targets are not removable.
+  Removal currently has unit-test coverage but no live-user AppImage
+  transaction verification.
+
+- **Update All:** A persisted aggregate operation prepares updates from all
+  available backends, displays source-check failures and unsupported targets,
+  requires explicit confirmation, and executes supported children
+  sequentially. Results preserve success, failure, cancellation, skipped,
+  unsupported, and still-pending states. Inventory and update status are
+  refreshed after execution. Unit tests cover partial outcomes and failed
+  checks; a live multi-backend Update All transaction has not been verified.
+
+- **Storage:** Details show application-owned files, package-owned files,
+  shared dependencies/runtimes, cached downloads, user data, and total as
+  separate values. Measurements and estimates are labeled; unmeasured values
+  are unknown rather than zero. No cleanup is performed.
 
 Flutter passes an operation ID to the Rust API; it cannot provide executable
 paths, arbitrary arguments, or substitute a target after preview. Rust owns
@@ -170,9 +201,9 @@ target resolution, validation, fixed executable selection, process execution,
 Polkit handoff, result verification, and persistence. Steward and Flutter never
 run as root and do not use `sudo`.
 
-The target environment has no DNF5 daemon, so RPM previews are direct
-unprivileged DNF5 queries and RPM execution authorization remains unresolved.
-AppImage transactions remain disabled. Flatpak destructive operations were
+The target environment's PackageKit DNF5 backend is used for RPM transactions.
+AppImage uninstall is limited to unique managed user installations, and
+automatic AppImage updates remain unsupported. Flatpak destructive operations were
 verified against the disposable user installation described above; no
 existing application was changed. Snap operation code has been unit tested and
 exercised against real single-Snap refresh and non-purge removal transactions
@@ -198,8 +229,9 @@ bash scripts/generate-bridge.sh
 From the repository root, run:
 
 ```sh
-(cd rust && cargo test && cargo build --release)
-(cd apps/desktop && flutter analyze && flutter test)
+(cd rust && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings && cargo build --release)
+(cd apps/desktop && flutter pub get && flutter analyze && flutter test)
+(cd apps/desktop && flutter test integration_test -d linux)
 (cd apps/desktop && flutter build linux --release)
 ```
 

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use futures::future::join_all;
@@ -8,7 +8,7 @@ use crate::inventory::backends::command::{output, output_error, string_arguments
 use crate::inventory::backends::BackendResult;
 use crate::inventory::model::{
     ApplicationMetadata, BackendState, InstallationScope, InstallationSource, InstalledApplication,
-    InventorySourceStatus,
+    InventorySourceStatus, StorageBreakdown, StorageMeasurementStatus, StorageValue,
 };
 use crate::inventory::updates::{
     inventory_failure, inventory_partial, record, records_with_status, update_error,
@@ -143,6 +143,13 @@ pub(crate) async fn check_updates(
                 errors.push(error);
             }
         }
+    }
+
+    // A disabled remote is what installing from a local file leaves behind.
+    // There is nothing to query, which is not a failed check.
+    if !groups.is_empty() {
+        let disabled = disabled_remotes(scope_flag).await;
+        results.extend(take_local_installations(&mut groups, &disabled));
     }
 
     let groups = groups.into_iter().collect::<Vec<_>>();
@@ -306,6 +313,61 @@ fn update_record_for_application(
     }
 }
 
+/// Remotes that exist but are disabled in this installation. If Flatpak cannot
+/// say, the set is empty and every origin is queried as before.
+async fn disabled_remotes(scope_flag: &str) -> BTreeSet<String> {
+    let args = string_arguments(&[
+        "remotes",
+        scope_flag,
+        "--show-disabled",
+        "--columns=name,options",
+    ]);
+    match output("flatpak", &args, FLATPAK_TIMEOUT).await {
+        Ok(result) if result.status.success() => {
+            parse_disabled_remotes(&String::from_utf8_lossy(&result.stdout))
+        }
+        _ => BTreeSet::new(),
+    }
+}
+
+fn parse_disabled_remotes(listing: &str) -> BTreeSet<String> {
+    listing
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(_, options)| options.split(',').any(|option| option.trim() == "disabled"))
+        .map(|(name, _)| name.trim().to_owned())
+        .collect()
+}
+
+/// Removes apps that came from a disabled remote and reports them as having no
+/// update source.
+fn take_local_installations(
+    groups: &mut BTreeMap<String, Vec<&InstalledApplication>>,
+    disabled: &BTreeSet<String>,
+) -> Vec<UpdateRecord> {
+    let error = update_error(
+        UpdateErrorCode::UnsupportedMechanism,
+        "Installed from a file, so there is no update source.",
+    );
+    let mut records = Vec::new();
+    groups.retain(|origin, applications| {
+        if !disabled.contains(origin) {
+            return true;
+        }
+        records.extend(applications.iter().map(|application| {
+            record(
+                application,
+                UpdateAvailability::Unsupported,
+                None,
+                None,
+                Some(error.clone()),
+            )
+        }));
+        false
+    });
+    records
+}
+
 async fn query_updates_for_remote(
     scope_flag: &str,
     origin: &str,
@@ -418,11 +480,29 @@ async fn discover_scope(scope: InstallationScope) -> BackendResult {
                     command_error(error)
                 )),
             };
-            (record, location)
+            let size_arguments = string_arguments(&["info", "--show-size", scope_flag, app_id]);
+            let installed_size = match output("flatpak", &size_arguments, FLATPAK_TIMEOUT).await {
+                Ok(result) if result.status.success() => String::from_utf8_lossy(&result.stdout)
+                    .trim()
+                    .parse::<u64>()
+                    .map_err(|_| {
+                        format!("Flatpak returned an unrecognized installed size for {app_id}.")
+                    })
+                    .map(Some),
+                Ok(result) => Err(format!(
+                    "could not read installed size for {app_id}: {}",
+                    output_error(&result)
+                )),
+                Err(error) => Err(format!(
+                    "could not read installed size for {app_id}: {}",
+                    command_error(error)
+                )),
+            };
+            (record, location, installed_size)
         }))
         .await;
 
-        for (record, location) in located {
+        for (record, location, installed_size) in located {
             let app_id = record.application_id.as_deref().unwrap_or_default();
             let location = match location {
                 Ok(location) => location,
@@ -438,6 +518,23 @@ async fn discover_scope(scope: InstallationScope) -> BackendResult {
             };
             let branch = nonempty(record.branch);
             let architecture = nonempty(record.arch);
+            let mut storage = StorageBreakdown::default();
+            match installed_size {
+                Ok(Some(bytes)) => {
+                    storage.application_owned = StorageValue {
+                        bytes: Some(bytes),
+                        status: StorageMeasurementStatus::Estimated,
+                        explanation: Some(
+                            "Flatpak-reported app-ref size; shared runtimes and user data are excluded."
+                                .to_owned(),
+                        ),
+                    };
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    storage.application_owned = StorageValue::unknown(error);
+                }
+            }
             let installation_id = format!(
                 "flatpak:{scope_name}:{app_id}:{}:{}",
                 architecture.as_deref().unwrap_or(""),
@@ -455,6 +552,7 @@ async fn discover_scope(scope: InstallationScope) -> BackendResult {
                     installation_location: location,
                     origin: nonempty(record.origin),
                     branch,
+                    storage: Some(storage),
                     ..ApplicationMetadata::default()
                 },
             ));
@@ -490,6 +588,24 @@ fn command_error(error: CommandError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apps_from_a_disabled_remote_have_no_update_source_and_are_not_queried() {
+        let disabled =
+            parse_disabled_remotes("flathub\tsystem\nbundle-origin\tuser,disabled,no-gpg-verify\n");
+        assert_eq!(disabled, BTreeSet::from(["bundle-origin".to_owned()]));
+
+        let application = application(InstallationScope::User);
+        let mut groups = BTreeMap::from([
+            ("bundle-origin".to_owned(), vec![&application]),
+            ("flathub".to_owned(), vec![&application]),
+        ]);
+        let records = take_local_installations(&mut groups, &disabled);
+
+        assert_eq!(groups.keys().collect::<Vec<_>>(), ["flathub"]);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].status, UpdateAvailability::Unsupported);
+    }
 
     fn application(scope: InstallationScope) -> InstalledApplication {
         let scope_name = match scope {

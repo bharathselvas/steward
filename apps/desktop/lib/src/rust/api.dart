@@ -45,6 +45,22 @@ Future<OperationPreview> executeOperation({required String operationId}) =>
 Future<OperationPreview> operationStatus({required String operationId}) =>
     RustLib.instance.api.crateApiOperationStatus(operationId: operationId);
 
+Future<UpdateAllPreview> previewUpdateAll() =>
+    RustLib.instance.api.crateApiPreviewUpdateAll();
+
+Future<UpdateAllPreview> updateAllStatus({required String operationId}) =>
+    RustLib.instance.api.crateApiUpdateAllStatus(operationId: operationId);
+
+Future<UpdateAllCommandResult> confirmUpdateAll({
+  required String operationId,
+}) => RustLib.instance.api.crateApiConfirmUpdateAll(operationId: operationId);
+
+Future<UpdateAllCommandResult> cancelUpdateAll({required String operationId}) =>
+    RustLib.instance.api.crateApiCancelUpdateAll(operationId: operationId);
+
+Future<UpdateAllPreview> executeUpdateAll({required String operationId}) =>
+    RustLib.instance.api.crateApiExecuteUpdateAll(operationId: operationId);
+
 Future<OperationHistorySnapshot> recoverInterruptedOperations() =>
     RustLib.instance.api.crateApiRecoverInterruptedOperations();
 

@@ -1,8 +1,9 @@
 [package]
 name = "rust_lib_steward"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.74"
+license = "GPL-3.0-or-later"
 
 [lib]
 name = "rust_lib_steward"
@@ -15,6 +16,7 @@ rusqlite = { version = "=0.32.1", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "time"] }
+zbus = { version = "=3.15.2", default-features = false, features = ["tokio"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

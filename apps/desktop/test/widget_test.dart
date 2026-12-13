@@ -26,7 +26,9 @@ void main() {
     expect(find.text('Installed applications'), findsOneWidget);
     expect(find.text('Reconciling interrupted operations'), findsOneWidget);
 
-    recovery.complete(const OperationHistorySnapshot(entries: []));
+    recovery.complete(
+      const OperationHistorySnapshot(entries: [], updateAll: []),
+    );
     await tester.pump();
     expect(find.text('Reconciling interrupted operations'), findsNothing);
   });
@@ -62,10 +64,8 @@ void main() {
 
     expect(find.text('Installed applications'), findsOneWidget);
     expect(find.text('Bitwarden'), findsOneWidget);
-    expect(
-      find.text('Flatpak · User · Version 2025.1 · Storage not measured'),
-      findsOneWidget,
-    );
+    expect(find.text('2025.1'), findsOneWidget);
+    expect(find.text('Flatpak · User'), findsOneWidget);
     expect(find.text('Snap · snapd-managed'), findsOneWidget);
     expect(find.textContaining('snapd is unavailable'), findsOneWidget);
   });
@@ -192,11 +192,10 @@ void main() {
 
       expect(find.text('Updates'), findsOneWidget);
       expect(find.text('Example Browser'), findsNWidgets(2));
-      expect(find.text('Inspect preview'), findsOneWidget);
-      expect(
-        find.textContaining('Available version 2.0-1.fc44'),
-        findsOneWidget,
-      );
+      expect(find.text('Update…'), findsOneWidget);
+      expect(find.textContaining('1.0 → 2.0-1.fc44'), findsOneWidget);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+      await tester.pumpAndSettle();
       expect(find.textContaining('remote is disabled'), findsOneWidget);
       expect(
         find.textContaining('Failed checks are not treated as up to date'),
@@ -206,48 +205,138 @@ void main() {
     },
   );
 
-  testWidgets('shows non-Flatpak previews without transaction actions', (
+  testWidgets(
+    'keeps RPM execution disabled when authorization is unavailable',
+    (tester) async {
+      var discardCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OperationPreviewScreen(
+            installationId:
+                'rpm:example:/usr/share/applications/example.desktop',
+            operationType: OperationType.update,
+            loadPreview: (_, _) async => _operationPreview(),
+            discardPreview: (operationId) async {
+              discardCalls++;
+              expect(operationId, 'operation-1');
+              return const OperationCommandResult(
+                operationId: OperationId(value: 'operation-1'),
+                state: OperationState.cancelled,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Review update'), findsOneWidget);
+      expect(find.text('Steward won\'t run this update'), findsOneWidget);
+      expect(find.text('Example Browser'), findsWidgets);
+      expect(find.text('example-package'), findsOneWidget);
+      expect(find.text('Update…'), findsNothing);
+      expect(find.text('Update now'), findsNothing);
+      expect(find.text('Confirm and update'), findsNothing);
+
+      await tester.tap(find.text('Discard preview'));
+      await tester.pumpAndSettle();
+
+      expect(discardCalls, 1);
+      expect(
+        find.text('Preview discarded. No package changes were made.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('blocks RPM execution when the transaction plan is incomplete', (
     tester,
   ) async {
-    var discardCalls = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: OperationPreviewScreen(
           installationId: 'rpm:example:/usr/share/applications/example.desktop',
           operationType: OperationType.update,
-          loadPreview: (_, _) async => _operationPreview(),
-          discardPreview: (operationId) async {
-            discardCalls++;
-            expect(operationId, 'operation-1');
+          loadPreview: (_, _) async =>
+              _rpmOperationPreview(previewStatus: PreviewStatus.incomplete),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Steward won\'t run this update'), findsOneWidget);
+    expect(
+      find.text('The PackageKit transaction plan is incomplete.'),
+      findsOneWidget,
+    );
+    expect(find.text('Confirm and update'), findsNothing);
+  });
+
+  testWidgets('requires exact RPM confirmation before execution', (
+    tester,
+  ) async {
+    var confirmCalls = 0;
+    var executeCalls = 0;
+    var refreshCalls = 0;
+    final preview = _rpmOperationPreview();
+    final completed = _rpmOperationPreview(
+      state: OperationState.completed,
+      confirmationStatus: ConfirmationStatus.confirmed,
+      result: const OperationResult(
+        outcome: OperationOutcome.succeeded,
+        message: 'RPM package version verified.',
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: preview.target.installation.value,
+          operationType: OperationType.update,
+          loadPreview: (_, _) async => preview,
+          confirm: (operationId) async {
+            confirmCalls++;
+            expect(operationId, 'operation-rpm');
             return const OperationCommandResult(
-              operationId: OperationId(value: 'operation-1'),
-              state: OperationState.cancelled,
+              operationId: OperationId(value: 'operation-rpm'),
+              state: OperationState.awaitingAuthorization,
             );
+          },
+          execute: (operationId) async {
+            executeCalls++;
+            expect(operationId, 'operation-rpm');
+            return completed;
+          },
+          loadStatus: (_) async => completed,
+          refreshInventory: () async {
+            refreshCalls++;
           },
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Update preview'), findsOneWidget);
-    expect(
-      find.text('Preview only — this backend cannot change packages.'),
-      findsOneWidget,
-    );
-    expect(find.text('Example Browser'), findsOneWidget);
-    expect(find.text('example-package'), findsOneWidget);
-    expect(find.text('Inspect preview'), findsNothing);
-    expect(find.text('Update now'), findsNothing);
-    expect(find.text('Confirm and update'), findsNothing);
-
-    await tester.tap(find.text('Discard preview'));
+    expect(find.text('Nothing changes until you confirm'), findsOneWidget);
+    await tester.tap(find.text('Confirm and update'));
     await tester.pumpAndSettle();
-
-    expect(discardCalls, 1);
+    expect(find.text('Confirm RPM update'), findsOneWidget);
     expect(
-      find.text('Preview discarded. No package changes were made.'),
+      find.textContaining('RPM package: example (x86_64)'),
       findsOneWidget,
     );
+    expect(
+      find.textContaining('Only this package ID is requested'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('authorization through Polkit'), findsOneWidget);
+    expect(confirmCalls, 0);
+    expect(executeCalls, 0);
+
+    await tester.tap(find.text('Confirm update'));
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(confirmCalls, 1);
+    expect(executeCalls, 1);
+    expect(refreshCalls, 1);
+    expect(find.textContaining('was updated'), findsOneWidget);
   });
 
   testWidgets('requires exact Flatpak confirmation before execution', (
@@ -298,7 +387,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Confirm and update'), findsOneWidget);
-    expect(find.textContaining('Runtime/dependency'), findsOneWidget);
+    expect(find.textContaining('Runtime/dependency'), findsWidgets);
     await tester.tap(find.text('Confirm and update'));
     await tester.pumpAndSettle();
 
@@ -318,7 +407,7 @@ void main() {
     expect(confirmCalls, 1);
     expect(executeCalls, 1);
     expect(refreshCalls, 1);
-    expect(find.text('succeeded'), findsOneWidget);
+    expect(find.textContaining('was updated'), findsOneWidget);
   });
 
   testWidgets('Snap refresh preview shows exact revision and confirmation', (
@@ -367,12 +456,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Nothing changes until you confirm'), findsOneWidget);
     expect(
-      find.text('Snap operations are available after confirmation.'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('Operation awaitingConfirmation'),
+      find.textContaining('Operation Awaiting confirmation'),
       findsOneWidget,
     );
     await tester.drag(find.byType(ListView).first, const Offset(0, -900));
@@ -399,7 +485,7 @@ void main() {
 
     expect(confirmCalls, 1);
     expect(executeCalls, 1);
-    expect(find.text('succeeded'), findsOneWidget);
+    expect(find.textContaining('was updated'), findsOneWidget);
   });
 
   testWidgets('Snap uninstall confirmation explains non-purge snapshots', (
@@ -434,6 +520,7 @@ void main() {
     tester,
   ) async {
     final history = OperationHistorySnapshot(
+      updateAll: [],
       entries: [
         OperationHistoryEntry(
           operationId: const OperationId(value: 'history-snap'),
@@ -462,8 +549,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Operation history'), findsOneWidget);
-    expect(find.text('update · Example Snap'), findsOneWidget);
-    expect(find.textContaining('succeeded'), findsOneWidget);
+    expect(find.text('Update · Example Snap'), findsOneWidget);
+    expect(find.textContaining('Succeeded'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Refresh operation history'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update · Example Snap'), findsOneWidget);
   });
 
   testWidgets('marks AppImage checks unsupported and refreshes update data', (
@@ -512,6 +603,272 @@ void main() {
     expect(calls, 2);
   });
 
+  testWidgets(
+    'Update All confirms sequential updates and reports partial results',
+    (tester) async {
+      var confirmationCalls = 0;
+      var executionCalls = 0;
+      var refreshCalls = 0;
+      final update = _update(
+        id: 'flatpak:user:org.example.App:x86_64:stable',
+        source: InstallationSource.flatpak,
+        scope: InstallationScope.user,
+        status: UpdateAvailability.available,
+        installedVersion: '1.0',
+        availableVersion: '2.0',
+      );
+      final appImageUpdate = _update(
+        id: 'appimage:/home/user/Applications/example.AppImage:example.desktop',
+        source: InstallationSource.appImage,
+        scope: InstallationScope.user,
+        status: UpdateAvailability.unsupported,
+      );
+      final terminal = UpdateAllPreview(
+        operationId: const OperationId(value: 'update-all-1'),
+        state: UpdateAllState.partiallyCompleted,
+        items: [
+          UpdateAllItem(
+            update: update,
+            state: UpdateAllItemState.succeeded,
+            operationId: const OperationId(value: 'child-1'),
+            operation: _flatpakOperationPreview(
+              state: OperationState.completed,
+              confirmationStatus: ConfirmationStatus.confirmed,
+              result: const OperationResult(
+                outcome: OperationOutcome.succeeded,
+                message: 'Flatpak update verified.',
+              ),
+            ),
+            remainingPending: false,
+          ),
+          UpdateAllItem(
+            update: appImageUpdate,
+            state: UpdateAllItemState.unsupported,
+            remainingPending: false,
+          ),
+        ],
+        sources: [
+          _updateSource(
+            InstallationSource.flatpak,
+            InstallationScope.user,
+            UpdateCheckStatus.checked,
+          ),
+          _updateSource(
+            InstallationSource.appImage,
+            InstallationScope.unknown,
+            UpdateCheckStatus.unsupported,
+            message: 'No verified updater is registered',
+          ),
+        ],
+        cancellationRequested: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: UpdateAllScreen(
+            loadPreview: () async => UpdateAllPreview(
+              operationId: const OperationId(value: 'update-all-1'),
+              state: UpdateAllState.awaitingConfirmation,
+              items: [
+                UpdateAllItem(
+                  update: update,
+                  state: UpdateAllItemState.ready,
+                  operationId: const OperationId(value: 'child-1'),
+                  operation: _flatpakOperationPreview(),
+                  remainingPending: true,
+                ),
+                UpdateAllItem(
+                  update: appImageUpdate,
+                  state: UpdateAllItemState.unsupported,
+                  remainingPending: false,
+                ),
+              ],
+              sources: terminal.sources,
+              cancellationRequested: false,
+            ),
+            loadStatus: (_) async => terminal,
+            confirm: (operationId) async {
+              confirmationCalls++;
+              expect(operationId, 'update-all-1');
+              return const UpdateAllCommandResult(
+                operationId: OperationId(value: 'update-all-1'),
+                state: UpdateAllState.approved,
+              );
+            },
+            execute: (operationId) async {
+              executionCalls++;
+              expect(operationId, 'update-all-1');
+              return terminal;
+            },
+            cancel: (_) async => const UpdateAllCommandResult(
+              operationId: OperationId(value: 'update-all-1'),
+              state: UpdateAllState.cancelled,
+            ),
+            refreshInventory: () async {
+              refreshCalls++;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Review 1 update'), findsOneWidget);
+      expect(find.text('Example Browser'), findsNWidgets(2));
+      expect(find.text('Flatpak updates'), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(find.text('AppImage updates'), findsOneWidget);
+      await tester.tap(find.text('Update 1 application'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm Update All'), findsOneWidget);
+      expect(
+        find.textContaining('Run 1 validated update sequentially'),
+        findsOneWidget,
+      );
+      expect(confirmationCalls, 0);
+      expect(executionCalls, 0);
+
+      await tester.tap(find.text('Confirm updates'));
+      await tester.pumpAndSettle();
+
+      expect(confirmationCalls, 1);
+      expect(executionCalls, 1);
+      expect(refreshCalls, 1);
+      expect(find.text('Some updates need attention'), findsOneWidget);
+      expect(find.textContaining('1 succeeded'), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Unsupported'), findsWidgets);
+    },
+  );
+
+  testWidgets('leaving an unconfirmed preview releases it', (tester) async {
+    final released = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: 'flatpak:user:org.example.App:x86_64:stable',
+          operationType: OperationType.update,
+          loadPreview: (_, _) async => _flatpakOperationPreview(),
+          discardPreview: (operationId) async {
+            released.add(operationId);
+            return OperationCommandResult(
+              operationId: OperationId(value: operationId),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(released, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(released, [_flatpakOperationPreview().operationId.value]);
+  });
+
+  testWidgets('leaving Update All before confirming cancels the batch', (
+    tester,
+  ) async {
+    final cancelled = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UpdateAllScreen(
+          loadPreview: () async => const UpdateAllPreview(
+            operationId: OperationId(value: 'abandoned-batch'),
+            state: UpdateAllState.awaitingConfirmation,
+            items: [],
+            sources: [],
+            cancellationRequested: false,
+          ),
+          loadStatus: (_) => throw StateError('not executed'),
+          confirm: (_) => throw StateError('not confirmed'),
+          execute: (_) => throw StateError('not executed'),
+          cancel: (operationId) async {
+            cancelled.add(operationId);
+            return UpdateAllCommandResult(
+              operationId: OperationId(value: operationId),
+            );
+          },
+          refreshInventory: () async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(cancelled, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(cancelled, ['abandoned-batch']);
+  });
+
+  testWidgets('a refused uninstall says so once and offers no confirm', (
+    tester,
+  ) async {
+    const reason = 'It would also remove Photo Viewer.';
+    const error = OperationError(
+      code: OperationErrorCode.dependencyResolutionFailed,
+      message: reason,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: 'rpm:kstars:/usr/share/applications/kstars.desktop',
+          operationType: OperationType.uninstall,
+          loadPreview: (_, _) async => _rpmRemovalPreview(
+            state: OperationState.failed,
+            previewStatus: PreviewStatus.unsupported,
+            confirmationStatus: ConfirmationStatus.notApplicable,
+            error: error,
+            result: const OperationResult(
+              outcome: OperationOutcome.failed,
+              message: reason,
+              error: error,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Steward won\'t run this uninstall'), findsOneWidget);
+    expect(find.text('The uninstall failed'), findsNothing);
+    expect(find.textContaining(reason), findsOneWidget);
+    expect(find.text('What this would have changed'), findsOneWidget);
+    expect(find.textContaining('asked for your password'), findsNothing);
+    expect(find.text('Confirm and uninstall'), findsNothing);
+  });
+
+  testWidgets('unused dependencies are listed once and named before removal', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationPreviewScreen(
+          installationId: 'rpm:kstars:/usr/share/applications/kstars.desktop',
+          operationType: OperationType.uninstall,
+          loadPreview: (_, _) async => _rpmRemovalPreview(),
+          discardPreview: (id) async =>
+              OperationCommandResult(operationId: OperationId(value: id)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('libindi'), findsOneWidget);
+    expect(
+      find.text('1 unused dependency will also be removed.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Confirm and uninstall'));
+    await tester.pumpAndSettle();
+    expect(find.text('libindi'), findsNWidgets(2));
+    expect(find.text('Remove 2 packages'), findsOneWidget);
+  });
+
   testWidgets('shows update bridge errors with retry', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -546,7 +903,32 @@ InstalledApplication _application({String name = 'Bitwarden'}) =>
         canUpdate: false,
         canUninstall: false,
       ),
-      storageStatus: StorageMeasurementStatus.notMeasured,
+      storage: const StorageBreakdown(
+        applicationOwned: StorageValue(
+          status: StorageMeasurementStatus.unknown,
+          explanation: 'Not measured.',
+        ),
+        packageOwned: StorageValue(
+          status: StorageMeasurementStatus.unknown,
+          explanation: 'Not measured.',
+        ),
+        sharedDependencies: StorageValue(
+          status: StorageMeasurementStatus.unknown,
+          explanation: 'Not measured.',
+        ),
+        cachedDownloads: StorageValue(
+          status: StorageMeasurementStatus.unknown,
+          explanation: 'Not measured.',
+        ),
+        userData: StorageValue(
+          status: StorageMeasurementStatus.unknown,
+          explanation: 'Not measured.',
+        ),
+        total: StorageValue(
+          status: StorageMeasurementStatus.unknown,
+          explanation: 'A complete per-application total is unavailable.',
+        ),
+      ),
     );
 
 InventorySourceStatus _source(
@@ -624,6 +1006,56 @@ OperationPreview _operationPreview() => const OperationPreview(
   authorizationRequirement: AuthorizationRequirement.polkitUnavailable,
   confirmationStatus: ConfirmationStatus.pending,
   previewText: 'DNF5 transaction preview',
+);
+
+OperationPreview _rpmOperationPreview({
+  OperationState state = OperationState.awaitingConfirmation,
+  PreviewStatus previewStatus = PreviewStatus.complete,
+  ConfirmationStatus confirmationStatus = ConfirmationStatus.pending,
+  OperationResult? result,
+}) => OperationPreview(
+  operationId: const OperationId(value: 'operation-rpm'),
+  operationType: OperationType.update,
+  target: const OperationTarget(
+    installation: InstallationIdentity(
+      value: 'rpm:example:/usr/share/applications/example.desktop',
+    ),
+    displayName: 'Example Browser',
+    source: InstallationSource.rpm,
+    scope: InstallationScope.system,
+    applicationIdentifier: 'example.desktop',
+    architecture: 'x86_64',
+    origin: 'updates',
+    backendIdentity: 'example;2.0-1.fc44;x86_64;updates',
+    installedVersion: '1.0-1.fc44',
+    proposedVersion: '2.0-1.fc44',
+  ),
+  state: state,
+  previewStatus: previewStatus,
+  affectedPackages: const [
+    AffectedPackage(
+      packageName: 'example',
+      architecture: 'x86_64',
+      installedVersion: '1.0-1.fc44',
+      proposedVersion: '2.0-1.fc44',
+      change: PackageChangeKind.update,
+      isTarget: true,
+    ),
+    AffectedPackage(
+      packageName: 'example-lib',
+      architecture: 'x86_64',
+      proposedVersion: '2.0-1.fc44',
+      change: PackageChangeKind.update,
+      isTarget: false,
+    ),
+  ],
+  dependenciesAdded: const [],
+  dependenciesRemoved: const [],
+  dependencyEffectsComplete: true,
+  warnings: const [],
+  authorizationRequirement: AuthorizationRequirement.polkitRequired,
+  confirmationStatus: confirmationStatus,
+  result: result,
 );
 
 OperationPreview _flatpakOperationPreview({
@@ -742,3 +1174,49 @@ UpdateSourceStatus _updateSource(
   status: status,
   message: message,
 );
+
+/// A plan as the RPM backend returns it: the dependency appears both in
+/// `affectedPackages` and in `dependenciesRemoved`.
+OperationPreview _rpmRemovalPreview({
+  OperationState state = OperationState.awaitingConfirmation,
+  PreviewStatus previewStatus = PreviewStatus.complete,
+  ConfirmationStatus confirmationStatus = ConfirmationStatus.pending,
+  OperationError? error,
+  OperationResult? result,
+}) {
+  const target = AffectedPackage(
+    packageName: 'kstars',
+    architecture: 'x86_64',
+    installedVersion: '3.8',
+    change: PackageChangeKind.remove,
+    isTarget: true,
+  );
+  const dependency = AffectedPackage(
+    packageName: 'libindi',
+    architecture: 'x86_64',
+    installedVersion: '2.2',
+    change: PackageChangeKind.remove,
+    isTarget: false,
+  );
+  return OperationPreview(
+    operationId: const OperationId(value: 'operation-removal'),
+    operationType: OperationType.uninstall,
+    target: const OperationTarget(
+      installation: InstallationIdentity(value: 'rpm:kstars'),
+      displayName: 'KStars',
+      source: InstallationSource.rpm,
+      scope: InstallationScope.system,
+    ),
+    state: state,
+    previewStatus: previewStatus,
+    affectedPackages: const [target, dependency],
+    dependenciesAdded: const [],
+    dependenciesRemoved: const [dependency],
+    dependencyEffectsComplete: true,
+    warnings: const [],
+    authorizationRequirement: AuthorizationRequirement.polkitRequired,
+    confirmationStatus: confirmationStatus,
+    error: error,
+    result: result,
+  );
+}

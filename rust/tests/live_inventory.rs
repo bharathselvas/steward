@@ -26,7 +26,10 @@ fn live_inventory_matches_read_only_system_interfaces() {
         "distinct installations must keep distinct identities"
     );
     assert!(inventory.applications.iter().all(|application| {
-        !application.management.can_update && !application.management.can_uninstall
+        !application.management.can_update
+            // Only user-owned AppImages are marked removable at discovery.
+            && (!application.management.can_uninstall
+                || application.source == InstallationSource::AppImage)
     }));
 
     verify_rpm_packages(&inventory);

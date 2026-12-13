@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::inventory::model::{InstallationScope, InstallationSource};
+use crate::inventory::updates::{UpdateRecord, UpdateSourceStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OperationId {
@@ -18,6 +19,8 @@ pub struct OperationTarget {
     pub display_name: Option<String>,
     pub source: Option<InstallationSource>,
     pub scope: Option<InstallationScope>,
+    #[serde(default)]
+    pub installation_location: Option<String>,
     #[serde(default)]
     pub application_identifier: Option<String>,
     #[serde(default)]
@@ -180,6 +183,9 @@ pub enum OperationErrorCode {
     InvalidStateTransition,
     PersistenceFailed,
     AuthorizationUnavailable,
+    AuthorizationDenied,
+    TransactionConflict,
+    TransactionCancelled,
     ExecutionDisabled,
     CancellationUnsupported,
 }
@@ -218,6 +224,8 @@ pub struct OperationPreview {
     pub error: Option<OperationError>,
     #[serde(default)]
     pub snap_change_id: Option<String>,
+    #[serde(default)]
+    pub packagekit_transaction_id: Option<String>,
     #[serde(skip)]
     pub preview_text: Option<String>,
     pub started_at_epoch_ms: Option<u64>,
@@ -247,7 +255,67 @@ pub struct OperationCommandResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateAllCommandResult {
+    pub operation_id: OperationId,
+    pub state: Option<UpdateAllState>,
+    pub error: Option<OperationError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OperationHistorySnapshot {
     pub entries: Vec<OperationHistoryEntry>,
+    #[serde(default)]
+    pub update_all: Vec<UpdateAllPreview>,
+    pub error: Option<OperationError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateAllState {
+    Preparing,
+    AwaitingConfirmation,
+    Approved,
+    Running,
+    Completed,
+    PartiallyCompleted,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateAllItemState {
+    Preparing,
+    Ready,
+    UpToDate,
+    Unsupported,
+    CheckFailed,
+    Succeeded,
+    Failed,
+    Cancelled,
+    Skipped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateAllItem {
+    pub update: UpdateRecord,
+    pub state: UpdateAllItemState,
+    pub operation_id: Option<OperationId>,
+    pub operation: Option<OperationPreview>,
+    pub error: Option<OperationError>,
+    pub remaining_pending: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateAllPreview {
+    pub operation_id: OperationId,
+    pub state: UpdateAllState,
+    pub items: Vec<UpdateAllItem>,
+    pub sources: Vec<UpdateSourceStatus>,
+    pub active_operation_id: Option<OperationId>,
+    pub cancellation_requested: bool,
+    pub progress: Option<OperationProgress>,
+    pub started_at_epoch_ms: Option<u64>,
+    pub completed_at_epoch_ms: Option<u64>,
     pub error: Option<OperationError>,
 }

@@ -240,7 +240,7 @@ pub(crate) async fn execute(operation_id: String) -> OperationPreview {
             &mut store,
             saved,
             OperationErrorCode::PreviewUnsupported,
-            "Only Flatpak operations are enabled in this milestone.",
+            "Steward cannot execute operations for this package source.",
         );
     }
     if saved.preview_status == PreviewStatus::Unsupported
@@ -982,6 +982,7 @@ pub(crate) fn operation_error_preview(
             display_name: None,
             source: None,
             scope: None,
+            installation_location: None,
             application_identifier: None,
             architecture: None,
             branch: None,
@@ -1014,6 +1015,7 @@ pub(crate) fn operation_error_preview(
         }),
         error: Some(error),
         snap_change_id: None,
+        packagekit_transaction_id: None,
         preview_text: None,
         started_at_epoch_ms: super::timestamp_epoch_ms(),
         completed_at_epoch_ms: super::timestamp_epoch_ms(),
@@ -1148,6 +1150,7 @@ mod tests {
                 display_name: Some("Example".to_owned()),
                 source: Some(InstallationSource::Flatpak),
                 scope: Some(scope),
+                installation_location: None,
                 application_identifier: Some("org.example.App".to_owned()),
                 architecture: Some("x86_64".to_owned()),
                 branch: Some("stable".to_owned()),
@@ -1175,6 +1178,7 @@ mod tests {
             result: None,
             error: None,
             snap_change_id: None,
+            packagekit_transaction_id: None,
             preview_text: None,
             started_at_epoch_ms: Some(1),
             completed_at_epoch_ms: None,

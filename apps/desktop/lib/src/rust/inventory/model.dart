@@ -28,8 +28,15 @@ class InstalledApplication {
   final String? publisher;
   final String? origin;
   final String? branch;
+
+  /// Icon name or path declared by the application, e.g. a desktop entry's
+  /// `Icon=` value.
+  final String? iconName;
+
+  /// Absolute path of a PNG or SVG icon resolved on this system, if any.
+  final String? iconPath;
   final ManagementCapabilities management;
-  final StorageMeasurementStatus storageStatus;
+  final StorageBreakdown storage;
 
   const InstalledApplication({
     required this.installationId,
@@ -46,8 +53,10 @@ class InstalledApplication {
     this.publisher,
     this.origin,
     this.branch,
+    this.iconName,
+    this.iconPath,
     required this.management,
-    required this.storageStatus,
+    required this.storage,
   });
 
   @override
@@ -66,8 +75,10 @@ class InstalledApplication {
       publisher.hashCode ^
       origin.hashCode ^
       branch.hashCode ^
+      iconName.hashCode ^
+      iconPath.hashCode ^
       management.hashCode ^
-      storageStatus.hashCode;
+      storage.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -88,8 +99,10 @@ class InstalledApplication {
           publisher == other.publisher &&
           origin == other.origin &&
           branch == other.branch &&
+          iconName == other.iconName &&
+          iconPath == other.iconPath &&
           management == other.management &&
-          storageStatus == other.storageStatus;
+          storage == other.storage;
 }
 
 class InventorySnapshot {
@@ -166,4 +179,63 @@ class ManagementCapabilities {
           canUninstall == other.canUninstall;
 }
 
-enum StorageMeasurementStatus { notMeasured }
+class StorageBreakdown {
+  final StorageValue applicationOwned;
+  final StorageValue packageOwned;
+  final StorageValue sharedDependencies;
+  final StorageValue cachedDownloads;
+  final StorageValue userData;
+  final StorageValue total;
+
+  const StorageBreakdown({
+    required this.applicationOwned,
+    required this.packageOwned,
+    required this.sharedDependencies,
+    required this.cachedDownloads,
+    required this.userData,
+    required this.total,
+  });
+
+  @override
+  int get hashCode =>
+      applicationOwned.hashCode ^
+      packageOwned.hashCode ^
+      sharedDependencies.hashCode ^
+      cachedDownloads.hashCode ^
+      userData.hashCode ^
+      total.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StorageBreakdown &&
+          runtimeType == other.runtimeType &&
+          applicationOwned == other.applicationOwned &&
+          packageOwned == other.packageOwned &&
+          sharedDependencies == other.sharedDependencies &&
+          cachedDownloads == other.cachedDownloads &&
+          userData == other.userData &&
+          total == other.total;
+}
+
+enum StorageMeasurementStatus { measured, estimated, unknown }
+
+class StorageValue {
+  final BigInt? bytes;
+  final StorageMeasurementStatus status;
+  final String? explanation;
+
+  const StorageValue({this.bytes, required this.status, this.explanation});
+
+  @override
+  int get hashCode => bytes.hashCode ^ status.hashCode ^ explanation.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StorageValue &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          status == other.status &&
+          explanation == other.explanation;
+}

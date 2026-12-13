@@ -25,9 +25,59 @@ pub enum BackendState {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StorageMeasurementStatus {
-    NotMeasured,
+    Measured,
+    Estimated,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageValue {
+    pub bytes: Option<u64>,
+    pub status: StorageMeasurementStatus,
+    pub explanation: Option<String>,
+}
+
+impl StorageValue {
+    pub fn unknown(explanation: impl Into<String>) -> Self {
+        Self {
+            bytes: None,
+            status: StorageMeasurementStatus::Unknown,
+            explanation: Some(explanation.into()),
+        }
+    }
+
+    pub fn measured(bytes: u64, explanation: impl Into<String>) -> Self {
+        Self {
+            bytes: Some(bytes),
+            status: StorageMeasurementStatus::Measured,
+            explanation: Some(explanation.into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageBreakdown {
+    pub application_owned: StorageValue,
+    pub package_owned: StorageValue,
+    pub shared_dependencies: StorageValue,
+    pub cached_downloads: StorageValue,
+    pub user_data: StorageValue,
+    pub total: StorageValue,
+}
+
+impl Default for StorageBreakdown {
+    fn default() -> Self {
+        Self {
+            application_owned: StorageValue::unknown("Not measured."),
+            package_owned: StorageValue::unknown("Not measured."),
+            shared_dependencies: StorageValue::unknown("Not measured."),
+            cached_downloads: StorageValue::unknown("Not measured."),
+            user_data: StorageValue::unknown("Not measured."),
+            total: StorageValue::unknown("A complete per-application total is unavailable."),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +98,8 @@ pub struct ApplicationMetadata {
     pub publisher: Option<String>,
     pub origin: Option<String>,
     pub branch: Option<String>,
+    pub icon_name: Option<String>,
+    pub storage: Option<StorageBreakdown>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,8 +118,13 @@ pub struct InstalledApplication {
     pub publisher: Option<String>,
     pub origin: Option<String>,
     pub branch: Option<String>,
+    /// Icon name or path declared by the application, e.g. a desktop entry's
+    /// `Icon=` value.
+    pub icon_name: Option<String>,
+    /// Absolute path of a PNG or SVG icon resolved on this system, if any.
+    pub icon_path: Option<String>,
     pub management: ManagementCapabilities,
-    pub storage_status: StorageMeasurementStatus,
+    pub storage: StorageBreakdown,
 }
 
 impl InstalledApplication {
@@ -93,11 +150,13 @@ impl InstalledApplication {
             publisher: metadata.publisher,
             origin: metadata.origin,
             branch: metadata.branch,
+            icon_name: metadata.icon_name,
+            icon_path: None,
             management: ManagementCapabilities {
                 can_update: false,
                 can_uninstall: false,
             },
-            storage_status: StorageMeasurementStatus::NotMeasured,
+            storage: metadata.storage.unwrap_or_default(),
         }
     }
 }

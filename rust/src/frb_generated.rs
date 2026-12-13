@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 214558265;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1287000780;
 
 // Section: executor
 
@@ -116,6 +116,43 @@ fn wire__crate__api__cancel_operation_impl(
         },
     )
 }
+fn wire__crate__api__cancel_update_all_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "cancel_update_all",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::cancel_update_all(api_operation_id).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__check_for_updates_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -184,6 +221,39 @@ fn wire__crate__api__confirm_operation_impl(
         },
     )
 }
+fn wire__crate__api__confirm_update_all_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "confirm_update_all",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::confirm_update_all(api_operation_id))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__execute_operation_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -213,6 +283,43 @@ fn wire__crate__api__execute_operation_impl(
                     (move || async move {
                         let output_ok =
                             Ok::<_, ()>(crate::api::execute_operation(api_operation_id).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__execute_update_all_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "execute_update_all",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::execute_update_all(api_operation_id).await)?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -362,6 +469,41 @@ fn wire__crate__api__preview_operation_impl(
         },
     )
 }
+fn wire__crate__api__preview_update_all_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "preview_update_all",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok = Ok::<_, ()>(crate::api::preview_update_all().await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__recover_interrupted_operations_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -394,6 +536,39 @@ fn wire__crate__api__recover_interrupted_operations_impl(
                     })()
                     .await,
                 )
+            }
+        },
+    )
+}
+fn wire__crate__api__update_all_status_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "update_all_status",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::update_all_status(api_operation_id))?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -573,10 +748,11 @@ impl SseDecode for crate::inventory::model::InstalledApplication {
         let mut var_publisher = <Option<String>>::sse_decode(deserializer);
         let mut var_origin = <Option<String>>::sse_decode(deserializer);
         let mut var_branch = <Option<String>>::sse_decode(deserializer);
+        let mut var_iconName = <Option<String>>::sse_decode(deserializer);
+        let mut var_iconPath = <Option<String>>::sse_decode(deserializer);
         let mut var_management =
             <crate::inventory::model::ManagementCapabilities>::sse_decode(deserializer);
-        let mut var_storageStatus =
-            <crate::inventory::model::StorageMeasurementStatus>::sse_decode(deserializer);
+        let mut var_storage = <crate::inventory::model::StorageBreakdown>::sse_decode(deserializer);
         return crate::inventory::model::InstalledApplication {
             installation_id: var_installationId,
             application_identifier: var_applicationIdentifier,
@@ -592,8 +768,10 @@ impl SseDecode for crate::inventory::model::InstalledApplication {
             publisher: var_publisher,
             origin: var_origin,
             branch: var_branch,
+            icon_name: var_iconName,
+            icon_path: var_iconPath,
             management: var_management,
-            storage_status: var_storageStatus,
+            storage: var_storage,
         };
     }
 }
@@ -709,6 +887,34 @@ impl SseDecode for Vec<u8> {
     }
 }
 
+impl SseDecode for Vec<crate::operations::model::UpdateAllItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::operations::model::UpdateAllItem>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::operations::model::UpdateAllPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::operations::model::UpdateAllPreview>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::inventory::updates::UpdateRecord> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -805,8 +1011,11 @@ impl SseDecode for crate::operations::model::OperationErrorCode {
             8 => crate::operations::model::OperationErrorCode::InvalidStateTransition,
             9 => crate::operations::model::OperationErrorCode::PersistenceFailed,
             10 => crate::operations::model::OperationErrorCode::AuthorizationUnavailable,
-            11 => crate::operations::model::OperationErrorCode::ExecutionDisabled,
-            12 => crate::operations::model::OperationErrorCode::CancellationUnsupported,
+            11 => crate::operations::model::OperationErrorCode::AuthorizationDenied,
+            12 => crate::operations::model::OperationErrorCode::TransactionConflict,
+            13 => crate::operations::model::OperationErrorCode::TransactionCancelled,
+            14 => crate::operations::model::OperationErrorCode::ExecutionDisabled,
+            15 => crate::operations::model::OperationErrorCode::CancellationUnsupported,
             _ => unreachable!("Invalid variant for OperationErrorCode: {}", inner),
         };
     }
@@ -853,10 +1062,13 @@ impl SseDecode for crate::operations::model::OperationHistorySnapshot {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_entries =
             <Vec<crate::operations::model::OperationHistoryEntry>>::sse_decode(deserializer);
+        let mut var_updateAll =
+            <Vec<crate::operations::model::UpdateAllPreview>>::sse_decode(deserializer);
         let mut var_error =
             <Option<crate::operations::model::OperationError>>::sse_decode(deserializer);
         return crate::operations::model::OperationHistorySnapshot {
             entries: var_entries,
+            update_all: var_updateAll,
             error: var_error,
         };
     }
@@ -916,6 +1128,7 @@ impl SseDecode for crate::operations::model::OperationPreview {
         let mut var_error =
             <Option<crate::operations::model::OperationError>>::sse_decode(deserializer);
         let mut var_snapChangeId = <Option<String>>::sse_decode(deserializer);
+        let mut var_packagekitTransactionId = <Option<String>>::sse_decode(deserializer);
         let mut var_previewText = <Option<String>>::sse_decode(deserializer);
         let mut var_startedAtEpochMs = <Option<u64>>::sse_decode(deserializer);
         let mut var_completedAtEpochMs = <Option<u64>>::sse_decode(deserializer);
@@ -937,6 +1150,7 @@ impl SseDecode for crate::operations::model::OperationPreview {
             result: var_result,
             error: var_error,
             snap_change_id: var_snapChangeId,
+            packagekit_transaction_id: var_packagekitTransactionId,
             preview_text: var_previewText,
             started_at_epoch_ms: var_startedAtEpochMs,
             completed_at_epoch_ms: var_completedAtEpochMs,
@@ -1010,6 +1224,7 @@ impl SseDecode for crate::operations::model::OperationTarget {
             <Option<crate::inventory::model::InstallationSource>>::sse_decode(deserializer);
         let mut var_scope =
             <Option<crate::inventory::model::InstallationScope>>::sse_decode(deserializer);
+        let mut var_installationLocation = <Option<String>>::sse_decode(deserializer);
         let mut var_applicationIdentifier = <Option<String>>::sse_decode(deserializer);
         let mut var_architecture = <Option<String>>::sse_decode(deserializer);
         let mut var_branch = <Option<String>>::sse_decode(deserializer);
@@ -1027,6 +1242,7 @@ impl SseDecode for crate::operations::model::OperationTarget {
             display_name: var_displayName,
             source: var_source,
             scope: var_scope,
+            installation_location: var_installationLocation,
             application_identifier: var_applicationIdentifier,
             architecture: var_architecture,
             branch: var_branch,
@@ -1162,11 +1378,37 @@ impl SseDecode for Option<crate::operations::model::OperationError> {
     }
 }
 
+impl SseDecode for Option<crate::operations::model::OperationId> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::operations::model::OperationId>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::operations::model::OperationOutcome> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::operations::model::OperationOutcome>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::operations::model::OperationPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::operations::model::OperationPreview>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -1236,6 +1478,19 @@ impl SseDecode for Option<u8> {
     }
 }
 
+impl SseDecode for Option<crate::operations::model::UpdateAllState> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::operations::model::UpdateAllState>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::inventory::updates::UpdateError> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1278,13 +1533,54 @@ impl SseDecode for crate::operations::model::PreviewStatus {
     }
 }
 
+impl SseDecode for crate::inventory::model::StorageBreakdown {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_applicationOwned =
+            <crate::inventory::model::StorageValue>::sse_decode(deserializer);
+        let mut var_packageOwned =
+            <crate::inventory::model::StorageValue>::sse_decode(deserializer);
+        let mut var_sharedDependencies =
+            <crate::inventory::model::StorageValue>::sse_decode(deserializer);
+        let mut var_cachedDownloads =
+            <crate::inventory::model::StorageValue>::sse_decode(deserializer);
+        let mut var_userData = <crate::inventory::model::StorageValue>::sse_decode(deserializer);
+        let mut var_total = <crate::inventory::model::StorageValue>::sse_decode(deserializer);
+        return crate::inventory::model::StorageBreakdown {
+            application_owned: var_applicationOwned,
+            package_owned: var_packageOwned,
+            shared_dependencies: var_sharedDependencies,
+            cached_downloads: var_cachedDownloads,
+            user_data: var_userData,
+            total: var_total,
+        };
+    }
+}
+
 impl SseDecode for crate::inventory::model::StorageMeasurementStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
-            0 => crate::inventory::model::StorageMeasurementStatus::NotMeasured,
+            0 => crate::inventory::model::StorageMeasurementStatus::Measured,
+            1 => crate::inventory::model::StorageMeasurementStatus::Estimated,
+            2 => crate::inventory::model::StorageMeasurementStatus::Unknown,
             _ => unreachable!("Invalid variant for StorageMeasurementStatus: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::inventory::model::StorageValue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bytes = <Option<u64>>::sse_decode(deserializer);
+        let mut var_status =
+            <crate::inventory::model::StorageMeasurementStatus>::sse_decode(deserializer);
+        let mut var_explanation = <Option<String>>::sse_decode(deserializer);
+        return crate::inventory::model::StorageValue {
+            bytes: var_bytes,
+            status: var_status,
+            explanation: var_explanation,
         };
     }
 }
@@ -1313,6 +1609,116 @@ impl SseDecode for u8 {
 impl SseDecode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
+}
+
+impl SseDecode for crate::operations::model::UpdateAllCommandResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_operationId = <crate::operations::model::OperationId>::sse_decode(deserializer);
+        let mut var_state =
+            <Option<crate::operations::model::UpdateAllState>>::sse_decode(deserializer);
+        let mut var_error =
+            <Option<crate::operations::model::OperationError>>::sse_decode(deserializer);
+        return crate::operations::model::UpdateAllCommandResult {
+            operation_id: var_operationId,
+            state: var_state,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::operations::model::UpdateAllItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_update = <crate::inventory::updates::UpdateRecord>::sse_decode(deserializer);
+        let mut var_state =
+            <crate::operations::model::UpdateAllItemState>::sse_decode(deserializer);
+        let mut var_operationId =
+            <Option<crate::operations::model::OperationId>>::sse_decode(deserializer);
+        let mut var_operation =
+            <Option<crate::operations::model::OperationPreview>>::sse_decode(deserializer);
+        let mut var_error =
+            <Option<crate::operations::model::OperationError>>::sse_decode(deserializer);
+        let mut var_remainingPending = <bool>::sse_decode(deserializer);
+        return crate::operations::model::UpdateAllItem {
+            update: var_update,
+            state: var_state,
+            operation_id: var_operationId,
+            operation: var_operation,
+            error: var_error,
+            remaining_pending: var_remainingPending,
+        };
+    }
+}
+
+impl SseDecode for crate::operations::model::UpdateAllItemState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::operations::model::UpdateAllItemState::Preparing,
+            1 => crate::operations::model::UpdateAllItemState::Ready,
+            2 => crate::operations::model::UpdateAllItemState::UpToDate,
+            3 => crate::operations::model::UpdateAllItemState::Unsupported,
+            4 => crate::operations::model::UpdateAllItemState::CheckFailed,
+            5 => crate::operations::model::UpdateAllItemState::Succeeded,
+            6 => crate::operations::model::UpdateAllItemState::Failed,
+            7 => crate::operations::model::UpdateAllItemState::Cancelled,
+            8 => crate::operations::model::UpdateAllItemState::Skipped,
+            _ => unreachable!("Invalid variant for UpdateAllItemState: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::operations::model::UpdateAllPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_operationId = <crate::operations::model::OperationId>::sse_decode(deserializer);
+        let mut var_state = <crate::operations::model::UpdateAllState>::sse_decode(deserializer);
+        let mut var_items =
+            <Vec<crate::operations::model::UpdateAllItem>>::sse_decode(deserializer);
+        let mut var_sources =
+            <Vec<crate::inventory::updates::UpdateSourceStatus>>::sse_decode(deserializer);
+        let mut var_activeOperationId =
+            <Option<crate::operations::model::OperationId>>::sse_decode(deserializer);
+        let mut var_cancellationRequested = <bool>::sse_decode(deserializer);
+        let mut var_progress =
+            <Option<crate::operations::model::OperationProgress>>::sse_decode(deserializer);
+        let mut var_startedAtEpochMs = <Option<u64>>::sse_decode(deserializer);
+        let mut var_completedAtEpochMs = <Option<u64>>::sse_decode(deserializer);
+        let mut var_error =
+            <Option<crate::operations::model::OperationError>>::sse_decode(deserializer);
+        return crate::operations::model::UpdateAllPreview {
+            operation_id: var_operationId,
+            state: var_state,
+            items: var_items,
+            sources: var_sources,
+            active_operation_id: var_activeOperationId,
+            cancellation_requested: var_cancellationRequested,
+            progress: var_progress,
+            started_at_epoch_ms: var_startedAtEpochMs,
+            completed_at_epoch_ms: var_completedAtEpochMs,
+            error: var_error,
+        };
+    }
+}
+
+impl SseDecode for crate::operations::model::UpdateAllState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::operations::model::UpdateAllState::Preparing,
+            1 => crate::operations::model::UpdateAllState::AwaitingConfirmation,
+            2 => crate::operations::model::UpdateAllState::Approved,
+            3 => crate::operations::model::UpdateAllState::Running,
+            4 => crate::operations::model::UpdateAllState::Completed,
+            5 => crate::operations::model::UpdateAllState::PartiallyCompleted,
+            6 => crate::operations::model::UpdateAllState::Failed,
+            7 => crate::operations::model::UpdateAllState::Cancelled,
+            _ => unreachable!("Invalid variant for UpdateAllState: {}", inner),
+        };
+    }
 }
 
 impl SseDecode for crate::inventory::updates::UpdateAvailability {
@@ -1492,16 +1898,21 @@ fn pde_ffi_dispatcher_primary_impl(
     match func_id {
         1 => wire__crate__api__backend_status_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__cancel_operation_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__check_for_updates_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__confirm_operation_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__execute_operation_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__installed_applications_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__operation_history_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__operation_status_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__preview_operation_impl(port, ptr, rust_vec_len, data_len),
-        10 => {
+        3 => wire__crate__api__cancel_update_all_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__check_for_updates_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__confirm_operation_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__confirm_update_all_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__execute_operation_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__execute_update_all_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__installed_applications_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__operation_history_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__operation_status_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__preview_operation_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__preview_update_all_impl(port, ptr, rust_vec_len, data_len),
+        14 => {
             wire__crate__api__recover_interrupted_operations_impl(port, ptr, rust_vec_len, data_len)
         }
+        15 => wire__crate__api__update_all_status_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1733,8 +2144,10 @@ impl flutter_rust_bridge::IntoDart for crate::inventory::model::InstalledApplica
             self.publisher.into_into_dart().into_dart(),
             self.origin.into_into_dart().into_dart(),
             self.branch.into_into_dart().into_dart(),
+            self.icon_name.into_into_dart().into_dart(),
+            self.icon_path.into_into_dart().into_dart(),
             self.management.into_into_dart().into_dart(),
-            self.storage_status.into_into_dart().into_dart(),
+            self.storage.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1895,8 +2308,11 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationErrorC
             Self::InvalidStateTransition => 8.into_dart(),
             Self::PersistenceFailed => 9.into_dart(),
             Self::AuthorizationUnavailable => 10.into_dart(),
-            Self::ExecutionDisabled => 11.into_dart(),
-            Self::CancellationUnsupported => 12.into_dart(),
+            Self::AuthorizationDenied => 11.into_dart(),
+            Self::TransactionConflict => 12.into_dart(),
+            Self::TransactionCancelled => 13.into_dart(),
+            Self::ExecutionDisabled => 14.into_dart(),
+            Self::CancellationUnsupported => 15.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -1947,6 +2363,7 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationHistor
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.entries.into_into_dart().into_dart(),
+            self.update_all.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -2026,6 +2443,7 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationPrevie
             self.result.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
             self.snap_change_id.into_into_dart().into_dart(),
+            self.packagekit_transaction_id.into_into_dart().into_dart(),
             self.preview_text.into_into_dart().into_dart(),
             self.started_at_epoch_ms.into_into_dart().into_dart(),
             self.completed_at_epoch_ms.into_into_dart().into_dart(),
@@ -2129,6 +2547,7 @@ impl flutter_rust_bridge::IntoDart for crate::operations::model::OperationTarget
             self.display_name.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
             self.scope.into_into_dart().into_dart(),
+            self.installation_location.into_into_dart().into_dart(),
             self.application_identifier.into_into_dart().into_dart(),
             self.architecture.into_into_dart().into_dart(),
             self.branch.into_into_dart().into_dart(),
@@ -2273,10 +2692,37 @@ impl flutter_rust_bridge::IntoIntoDart<crate::operations::model::PreviewStatus>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::inventory::model::StorageBreakdown {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.application_owned.into_into_dart().into_dart(),
+            self.package_owned.into_into_dart().into_dart(),
+            self.shared_dependencies.into_into_dart().into_dart(),
+            self.cached_downloads.into_into_dart().into_dart(),
+            self.user_data.into_into_dart().into_dart(),
+            self.total.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::inventory::model::StorageBreakdown
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::inventory::model::StorageBreakdown>
+    for crate::inventory::model::StorageBreakdown
+{
+    fn into_into_dart(self) -> crate::inventory::model::StorageBreakdown {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::inventory::model::StorageMeasurementStatus {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
-            Self::NotMeasured => 0.into_dart(),
+            Self::Measured => 0.into_dart(),
+            Self::Estimated => 1.into_dart(),
+            Self::Unknown => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2289,6 +2735,159 @@ impl flutter_rust_bridge::IntoIntoDart<crate::inventory::model::StorageMeasureme
     for crate::inventory::model::StorageMeasurementStatus
 {
     fn into_into_dart(self) -> crate::inventory::model::StorageMeasurementStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::inventory::model::StorageValue {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.bytes.into_into_dart().into_dart(),
+            self.status.into_into_dart().into_dart(),
+            self.explanation.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::inventory::model::StorageValue
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::inventory::model::StorageValue>
+    for crate::inventory::model::StorageValue
+{
+    fn into_into_dart(self) -> crate::inventory::model::StorageValue {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::operations::model::UpdateAllCommandResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.operation_id.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::operations::model::UpdateAllCommandResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::operations::model::UpdateAllCommandResult>
+    for crate::operations::model::UpdateAllCommandResult
+{
+    fn into_into_dart(self) -> crate::operations::model::UpdateAllCommandResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::operations::model::UpdateAllItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.update.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
+            self.operation_id.into_into_dart().into_dart(),
+            self.operation.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+            self.remaining_pending.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::operations::model::UpdateAllItem
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::operations::model::UpdateAllItem>
+    for crate::operations::model::UpdateAllItem
+{
+    fn into_into_dart(self) -> crate::operations::model::UpdateAllItem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::operations::model::UpdateAllItemState {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Preparing => 0.into_dart(),
+            Self::Ready => 1.into_dart(),
+            Self::UpToDate => 2.into_dart(),
+            Self::Unsupported => 3.into_dart(),
+            Self::CheckFailed => 4.into_dart(),
+            Self::Succeeded => 5.into_dart(),
+            Self::Failed => 6.into_dart(),
+            Self::Cancelled => 7.into_dart(),
+            Self::Skipped => 8.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::operations::model::UpdateAllItemState
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::operations::model::UpdateAllItemState>
+    for crate::operations::model::UpdateAllItemState
+{
+    fn into_into_dart(self) -> crate::operations::model::UpdateAllItemState {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::operations::model::UpdateAllPreview {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.operation_id.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
+            self.items.into_into_dart().into_dart(),
+            self.sources.into_into_dart().into_dart(),
+            self.active_operation_id.into_into_dart().into_dart(),
+            self.cancellation_requested.into_into_dart().into_dart(),
+            self.progress.into_into_dart().into_dart(),
+            self.started_at_epoch_ms.into_into_dart().into_dart(),
+            self.completed_at_epoch_ms.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::operations::model::UpdateAllPreview
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::operations::model::UpdateAllPreview>
+    for crate::operations::model::UpdateAllPreview
+{
+    fn into_into_dart(self) -> crate::operations::model::UpdateAllPreview {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::operations::model::UpdateAllState {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Preparing => 0.into_dart(),
+            Self::AwaitingConfirmation => 1.into_dart(),
+            Self::Approved => 2.into_dart(),
+            Self::Running => 3.into_dart(),
+            Self::Completed => 4.into_dart(),
+            Self::PartiallyCompleted => 5.into_dart(),
+            Self::Failed => 6.into_dart(),
+            Self::Cancelled => 7.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::operations::model::UpdateAllState
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::operations::model::UpdateAllState>
+    for crate::operations::model::UpdateAllState
+{
+    fn into_into_dart(self) -> crate::operations::model::UpdateAllState {
         self
     }
 }
@@ -2684,11 +3283,10 @@ impl SseEncode for crate::inventory::model::InstalledApplication {
         <Option<String>>::sse_encode(self.publisher, serializer);
         <Option<String>>::sse_encode(self.origin, serializer);
         <Option<String>>::sse_encode(self.branch, serializer);
+        <Option<String>>::sse_encode(self.icon_name, serializer);
+        <Option<String>>::sse_encode(self.icon_path, serializer);
         <crate::inventory::model::ManagementCapabilities>::sse_encode(self.management, serializer);
-        <crate::inventory::model::StorageMeasurementStatus>::sse_encode(
-            self.storage_status,
-            serializer,
-        );
+        <crate::inventory::model::StorageBreakdown>::sse_encode(self.storage, serializer);
     }
 }
 
@@ -2774,6 +3372,26 @@ impl SseEncode for Vec<u8> {
     }
 }
 
+impl SseEncode for Vec<crate::operations::model::UpdateAllItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::operations::model::UpdateAllItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::operations::model::UpdateAllPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::operations::model::UpdateAllPreview>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::inventory::updates::UpdateRecord> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2843,8 +3461,11 @@ impl SseEncode for crate::operations::model::OperationErrorCode {
                 crate::operations::model::OperationErrorCode::InvalidStateTransition => 8,
                 crate::operations::model::OperationErrorCode::PersistenceFailed => 9,
                 crate::operations::model::OperationErrorCode::AuthorizationUnavailable => 10,
-                crate::operations::model::OperationErrorCode::ExecutionDisabled => 11,
-                crate::operations::model::OperationErrorCode::CancellationUnsupported => 12,
+                crate::operations::model::OperationErrorCode::AuthorizationDenied => 11,
+                crate::operations::model::OperationErrorCode::TransactionConflict => 12,
+                crate::operations::model::OperationErrorCode::TransactionCancelled => 13,
+                crate::operations::model::OperationErrorCode::ExecutionDisabled => 14,
+                crate::operations::model::OperationErrorCode::CancellationUnsupported => 15,
                 _ => {
                     unimplemented!("");
                 }
@@ -2881,6 +3502,7 @@ impl SseEncode for crate::operations::model::OperationHistorySnapshot {
             self.entries,
             serializer,
         );
+        <Vec<crate::operations::model::UpdateAllPreview>>::sse_encode(self.update_all, serializer);
         <Option<crate::operations::model::OperationError>>::sse_encode(self.error, serializer);
     }
 }
@@ -2951,6 +3573,7 @@ impl SseEncode for crate::operations::model::OperationPreview {
         <Option<crate::operations::model::OperationResult>>::sse_encode(self.result, serializer);
         <Option<crate::operations::model::OperationError>>::sse_encode(self.error, serializer);
         <Option<String>>::sse_encode(self.snap_change_id, serializer);
+        <Option<String>>::sse_encode(self.packagekit_transaction_id, serializer);
         <Option<String>>::sse_encode(self.preview_text, serializer);
         <Option<u64>>::sse_encode(self.started_at_epoch_ms, serializer);
         <Option<u64>>::sse_encode(self.completed_at_epoch_ms, serializer);
@@ -3010,6 +3633,7 @@ impl SseEncode for crate::operations::model::OperationTarget {
         <Option<String>>::sse_encode(self.display_name, serializer);
         <Option<crate::inventory::model::InstallationSource>>::sse_encode(self.source, serializer);
         <Option<crate::inventory::model::InstallationScope>>::sse_encode(self.scope, serializer);
+        <Option<String>>::sse_encode(self.installation_location, serializer);
         <Option<String>>::sse_encode(self.application_identifier, serializer);
         <Option<String>>::sse_encode(self.architecture, serializer);
         <Option<String>>::sse_encode(self.branch, serializer);
@@ -3131,12 +3755,32 @@ impl SseEncode for Option<crate::operations::model::OperationError> {
     }
 }
 
+impl SseEncode for Option<crate::operations::model::OperationId> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::operations::model::OperationId>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::operations::model::OperationOutcome> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::operations::model::OperationOutcome>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::operations::model::OperationPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::operations::model::OperationPreview>::sse_encode(value, serializer);
         }
     }
 }
@@ -3191,6 +3835,16 @@ impl SseEncode for Option<u8> {
     }
 }
 
+impl SseEncode for Option<crate::operations::model::UpdateAllState> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::operations::model::UpdateAllState>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::inventory::updates::UpdateError> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3238,18 +3892,41 @@ impl SseEncode for crate::operations::model::PreviewStatus {
     }
 }
 
+impl SseEncode for crate::inventory::model::StorageBreakdown {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::inventory::model::StorageValue>::sse_encode(self.application_owned, serializer);
+        <crate::inventory::model::StorageValue>::sse_encode(self.package_owned, serializer);
+        <crate::inventory::model::StorageValue>::sse_encode(self.shared_dependencies, serializer);
+        <crate::inventory::model::StorageValue>::sse_encode(self.cached_downloads, serializer);
+        <crate::inventory::model::StorageValue>::sse_encode(self.user_data, serializer);
+        <crate::inventory::model::StorageValue>::sse_encode(self.total, serializer);
+    }
+}
+
 impl SseEncode for crate::inventory::model::StorageMeasurementStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(
             match self {
-                crate::inventory::model::StorageMeasurementStatus::NotMeasured => 0,
+                crate::inventory::model::StorageMeasurementStatus::Measured => 0,
+                crate::inventory::model::StorageMeasurementStatus::Estimated => 1,
+                crate::inventory::model::StorageMeasurementStatus::Unknown => 2,
                 _ => {
                     unimplemented!("");
                 }
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::inventory::model::StorageValue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<u64>>::sse_encode(self.bytes, serializer);
+        <crate::inventory::model::StorageMeasurementStatus>::sse_encode(self.status, serializer);
+        <Option<String>>::sse_encode(self.explanation, serializer);
     }
 }
 
@@ -3277,6 +3954,97 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::operations::model::UpdateAllCommandResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::operations::model::OperationId>::sse_encode(self.operation_id, serializer);
+        <Option<crate::operations::model::UpdateAllState>>::sse_encode(self.state, serializer);
+        <Option<crate::operations::model::OperationError>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::operations::model::UpdateAllItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::inventory::updates::UpdateRecord>::sse_encode(self.update, serializer);
+        <crate::operations::model::UpdateAllItemState>::sse_encode(self.state, serializer);
+        <Option<crate::operations::model::OperationId>>::sse_encode(self.operation_id, serializer);
+        <Option<crate::operations::model::OperationPreview>>::sse_encode(
+            self.operation,
+            serializer,
+        );
+        <Option<crate::operations::model::OperationError>>::sse_encode(self.error, serializer);
+        <bool>::sse_encode(self.remaining_pending, serializer);
+    }
+}
+
+impl SseEncode for crate::operations::model::UpdateAllItemState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::operations::model::UpdateAllItemState::Preparing => 0,
+                crate::operations::model::UpdateAllItemState::Ready => 1,
+                crate::operations::model::UpdateAllItemState::UpToDate => 2,
+                crate::operations::model::UpdateAllItemState::Unsupported => 3,
+                crate::operations::model::UpdateAllItemState::CheckFailed => 4,
+                crate::operations::model::UpdateAllItemState::Succeeded => 5,
+                crate::operations::model::UpdateAllItemState::Failed => 6,
+                crate::operations::model::UpdateAllItemState::Cancelled => 7,
+                crate::operations::model::UpdateAllItemState::Skipped => 8,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::operations::model::UpdateAllPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::operations::model::OperationId>::sse_encode(self.operation_id, serializer);
+        <crate::operations::model::UpdateAllState>::sse_encode(self.state, serializer);
+        <Vec<crate::operations::model::UpdateAllItem>>::sse_encode(self.items, serializer);
+        <Vec<crate::inventory::updates::UpdateSourceStatus>>::sse_encode(self.sources, serializer);
+        <Option<crate::operations::model::OperationId>>::sse_encode(
+            self.active_operation_id,
+            serializer,
+        );
+        <bool>::sse_encode(self.cancellation_requested, serializer);
+        <Option<crate::operations::model::OperationProgress>>::sse_encode(
+            self.progress,
+            serializer,
+        );
+        <Option<u64>>::sse_encode(self.started_at_epoch_ms, serializer);
+        <Option<u64>>::sse_encode(self.completed_at_epoch_ms, serializer);
+        <Option<crate::operations::model::OperationError>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::operations::model::UpdateAllState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::operations::model::UpdateAllState::Preparing => 0,
+                crate::operations::model::UpdateAllState::AwaitingConfirmation => 1,
+                crate::operations::model::UpdateAllState::Approved => 2,
+                crate::operations::model::UpdateAllState::Running => 3,
+                crate::operations::model::UpdateAllState::Completed => 4,
+                crate::operations::model::UpdateAllState::PartiallyCompleted => 5,
+                crate::operations::model::UpdateAllState::Failed => 6,
+                crate::operations::model::UpdateAllState::Cancelled => 7,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
 }
 
 impl SseEncode for crate::inventory::updates::UpdateAvailability {

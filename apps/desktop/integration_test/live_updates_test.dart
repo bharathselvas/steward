@@ -31,22 +31,27 @@ void main() {
     expect(find.text('Updates'), findsOneWidget);
     expect(find.text('RPM / DNF · System'), findsOneWidget);
     expect(find.text('AppImage · Scope unknown'), findsOneWidget);
-    expect(
-      find.textContaining('This screen does not install or change packages'),
-      findsOneWidget,
+    // Update All is only offered when there is something to update.
+    final hasUpdates = updateSnapshot.results.any(
+      (result) => result.status == UpdateAvailability.available,
     );
-    final applications = find.byType(ListView);
+    expect(
+      find.text('Review Update All'),
+      hasUpdates ? findsOneWidget : findsNothing,
+    );
     if (updateSnapshot.results.isNotEmpty) {
-      final displayName = updateSnapshot.results.first.displayName;
-      for (
-        var attempt = 0;
-        attempt < 10 && find.text(displayName).evaluate().isEmpty;
-        attempt++
-      ) {
-        await tester.drag(applications, const Offset(0, -500));
+      // Long "could not check" and "up to date" lists start collapsed, so
+      // open them before looking for an application by name.
+      for (final title in ['Could not check · ', 'Up to date · ']) {
+        final section = find.textContaining(title);
+        if (section.evaluate().isEmpty) continue;
+        await tester.ensureVisible(section);
+        await tester.pumpAndSettle();
+        await tester.tap(section);
         await tester.pumpAndSettle();
       }
-      expect(find.text(displayName), findsWidgets);
+      final displayName = updateSnapshot.results.first.displayName;
+      expect(find.text(displayName, skipOffstage: false), findsWidgets);
     }
   });
 }

@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import '../inventory/model.dart';
+import '../inventory/updates.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -150,6 +151,9 @@ enum OperationErrorCode {
   invalidStateTransition,
   persistenceFailed,
   authorizationUnavailable,
+  authorizationDenied,
+  transactionConflict,
+  transactionCancelled,
   executionDisabled,
   cancellationUnsupported,
 }
@@ -215,12 +219,17 @@ class OperationHistoryEntry {
 
 class OperationHistorySnapshot {
   final List<OperationHistoryEntry> entries;
+  final List<UpdateAllPreview> updateAll;
   final OperationError? error;
 
-  const OperationHistorySnapshot({required this.entries, this.error});
+  const OperationHistorySnapshot({
+    required this.entries,
+    required this.updateAll,
+    this.error,
+  });
 
   @override
-  int get hashCode => entries.hashCode ^ error.hashCode;
+  int get hashCode => entries.hashCode ^ updateAll.hashCode ^ error.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -228,6 +237,7 @@ class OperationHistorySnapshot {
       other is OperationHistorySnapshot &&
           runtimeType == other.runtimeType &&
           entries == other.entries &&
+          updateAll == other.updateAll &&
           error == other.error;
 }
 
@@ -267,6 +277,7 @@ class OperationPreview {
   final OperationResult? result;
   final OperationError? error;
   final String? snapChangeId;
+  final String? packagekitTransactionId;
   final String? previewText;
   final BigInt? startedAtEpochMs;
   final BigInt? completedAtEpochMs;
@@ -289,6 +300,7 @@ class OperationPreview {
     this.result,
     this.error,
     this.snapChangeId,
+    this.packagekitTransactionId,
     this.previewText,
     this.startedAtEpochMs,
     this.completedAtEpochMs,
@@ -313,6 +325,7 @@ class OperationPreview {
       result.hashCode ^
       error.hashCode ^
       snapChangeId.hashCode ^
+      packagekitTransactionId.hashCode ^
       previewText.hashCode ^
       startedAtEpochMs.hashCode ^
       completedAtEpochMs.hashCode;
@@ -339,6 +352,7 @@ class OperationPreview {
           result == other.result &&
           error == other.error &&
           snapChangeId == other.snapChangeId &&
+          packagekitTransactionId == other.packagekitTransactionId &&
           previewText == other.previewText &&
           startedAtEpochMs == other.startedAtEpochMs &&
           completedAtEpochMs == other.completedAtEpochMs;
@@ -423,6 +437,7 @@ class OperationTarget {
   final String? displayName;
   final InstallationSource? source;
   final InstallationScope? scope;
+  final String? installationLocation;
   final String? applicationIdentifier;
   final String? architecture;
   final String? branch;
@@ -441,6 +456,7 @@ class OperationTarget {
     this.displayName,
     this.source,
     this.scope,
+    this.installationLocation,
     this.applicationIdentifier,
     this.architecture,
     this.branch,
@@ -461,6 +477,7 @@ class OperationTarget {
       displayName.hashCode ^
       source.hashCode ^
       scope.hashCode ^
+      installationLocation.hashCode ^
       applicationIdentifier.hashCode ^
       architecture.hashCode ^
       branch.hashCode ^
@@ -483,6 +500,7 @@ class OperationTarget {
           displayName == other.displayName &&
           source == other.source &&
           scope == other.scope &&
+          installationLocation == other.installationLocation &&
           applicationIdentifier == other.applicationIdentifier &&
           architecture == other.architecture &&
           branch == other.branch &&
@@ -543,5 +561,146 @@ enum PackageChangeKind {
 }
 
 enum PreviewStatus { complete, incomplete, unsupported }
+
+class UpdateAllCommandResult {
+  final OperationId operationId;
+  final UpdateAllState? state;
+  final OperationError? error;
+
+  const UpdateAllCommandResult({
+    required this.operationId,
+    this.state,
+    this.error,
+  });
+
+  @override
+  int get hashCode => operationId.hashCode ^ state.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateAllCommandResult &&
+          runtimeType == other.runtimeType &&
+          operationId == other.operationId &&
+          state == other.state &&
+          error == other.error;
+}
+
+class UpdateAllItem {
+  final UpdateRecord update;
+  final UpdateAllItemState state;
+  final OperationId? operationId;
+  final OperationPreview? operation;
+  final OperationError? error;
+  final bool remainingPending;
+
+  const UpdateAllItem({
+    required this.update,
+    required this.state,
+    this.operationId,
+    this.operation,
+    this.error,
+    required this.remainingPending,
+  });
+
+  @override
+  int get hashCode =>
+      update.hashCode ^
+      state.hashCode ^
+      operationId.hashCode ^
+      operation.hashCode ^
+      error.hashCode ^
+      remainingPending.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateAllItem &&
+          runtimeType == other.runtimeType &&
+          update == other.update &&
+          state == other.state &&
+          operationId == other.operationId &&
+          operation == other.operation &&
+          error == other.error &&
+          remainingPending == other.remainingPending;
+}
+
+enum UpdateAllItemState {
+  preparing,
+  ready,
+  upToDate,
+  unsupported,
+  checkFailed,
+  succeeded,
+  failed,
+  cancelled,
+  skipped,
+}
+
+class UpdateAllPreview {
+  final OperationId operationId;
+  final UpdateAllState state;
+  final List<UpdateAllItem> items;
+  final List<UpdateSourceStatus> sources;
+  final OperationId? activeOperationId;
+  final bool cancellationRequested;
+  final OperationProgress? progress;
+  final BigInt? startedAtEpochMs;
+  final BigInt? completedAtEpochMs;
+  final OperationError? error;
+
+  const UpdateAllPreview({
+    required this.operationId,
+    required this.state,
+    required this.items,
+    required this.sources,
+    this.activeOperationId,
+    required this.cancellationRequested,
+    this.progress,
+    this.startedAtEpochMs,
+    this.completedAtEpochMs,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      operationId.hashCode ^
+      state.hashCode ^
+      items.hashCode ^
+      sources.hashCode ^
+      activeOperationId.hashCode ^
+      cancellationRequested.hashCode ^
+      progress.hashCode ^
+      startedAtEpochMs.hashCode ^
+      completedAtEpochMs.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateAllPreview &&
+          runtimeType == other.runtimeType &&
+          operationId == other.operationId &&
+          state == other.state &&
+          items == other.items &&
+          sources == other.sources &&
+          activeOperationId == other.activeOperationId &&
+          cancellationRequested == other.cancellationRequested &&
+          progress == other.progress &&
+          startedAtEpochMs == other.startedAtEpochMs &&
+          completedAtEpochMs == other.completedAtEpochMs &&
+          error == other.error;
+}
+
+enum UpdateAllState {
+  preparing,
+  awaitingConfirmation,
+  approved,
+  running,
+  completed,
+  partiallyCompleted,
+  failed,
+  cancelled,
+}
 
 enum WarningSeverity { information, caution, critical }

@@ -10,7 +10,9 @@ pub async fn discover() -> InventorySnapshot {
         backends::appimage::discover(),
     );
 
-    assemble(vec![rpm, flatpak_system, flatpak_user, snap, appimage])
+    let mut snapshot = assemble(vec![rpm, flatpak_system, flatpak_user, snap, appimage]);
+    super::icons::resolve_icon_paths(&mut snapshot.applications);
+    snapshot
 }
 
 fn assemble(results: Vec<BackendResult>) -> InventorySnapshot {

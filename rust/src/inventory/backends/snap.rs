@@ -9,7 +9,7 @@ use tokio::time::timeout;
 use crate::inventory::backends::BackendResult;
 use crate::inventory::model::{
     ApplicationMetadata, BackendState, InstallationScope, InstallationSource, InstalledApplication,
-    InventorySourceStatus,
+    InventorySourceStatus, StorageBreakdown, StorageMeasurementStatus, StorageValue,
 };
 use crate::inventory::updates::{
     inventory_failure, inventory_partial, record, records_with_status, update_error,
@@ -38,6 +38,8 @@ pub(crate) struct SnapRecord {
     pub version: Option<String>,
     #[serde(default)]
     pub revision: Option<String>,
+    #[serde(default, rename = "installed-size")]
+    pub installed_size: Option<u64>,
     #[serde(default)]
     pub status: Option<String>,
     #[serde(default, rename = "type")]
@@ -126,6 +128,17 @@ pub(crate) async fn discover() -> BackendResult {
         let title = nonempty(snap.title).unwrap_or_else(|| snap.name.clone());
         let publisher = publisher_name(snap.publisher);
         let app_count = snap.apps.len();
+        let mut storage = StorageBreakdown::default();
+        if let Some(bytes) = snap.installed_size {
+            storage.package_owned = StorageValue {
+                bytes: Some(bytes),
+                status: StorageMeasurementStatus::Estimated,
+                explanation: Some(
+                    "snapd-reported size for the whole Snap; multiple app launchers share this value."
+                        .to_owned(),
+                ),
+            };
+        }
         for app in snap.apps {
             let app_name = app.name;
             let app_id =
@@ -150,6 +163,7 @@ pub(crate) async fn discover() -> BackendResult {
                     installation_location: nonempty(snap.mount_dir.clone()),
                     publisher: publisher.clone(),
                     branch: nonempty(snap.tracking_channel.clone()),
+                    storage: Some(storage.clone()),
                     ..ApplicationMetadata::default()
                 },
             ));

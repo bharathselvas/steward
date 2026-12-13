@@ -9,7 +9,7 @@ use crate::inventory::backends::desktop_entry;
 use crate::inventory::backends::BackendResult;
 use crate::inventory::model::{
     ApplicationMetadata, BackendState, InstallationScope, InstallationSource, InstalledApplication,
-    InventorySourceStatus,
+    InventorySourceStatus, StorageBreakdown, StorageMeasurementStatus, StorageValue,
 };
 use crate::inventory::updates::{
     inventory_failure, inventory_partial, record, records_with_status, update_error,
@@ -18,7 +18,18 @@ use crate::inventory::updates::{
 
 const RPM_TIMEOUT: Duration = Duration::from_secs(8);
 const DNF_TIMEOUT: Duration = Duration::from_secs(60);
-const RPM_QUERY_FORMAT: &str = "%{NAME}\t%{EVR}\t%{ARCH}\t%{VENDOR}\n";
+const RPM_QUERY_FORMAT: &str = "%{NAME}\t%{EVR}\t%{ARCH}\t%{VENDOR}\t%{SIZE}\n";
+/// A timeout almost always means dnf5 is waiting for the system package lock.
+fn explain_dnf_failure(message: String) -> String {
+    if message.contains("timed out") {
+        format!(
+            "{message}. Another package manager (dnf, Discover or GNOME Software) may be running; check again when it finishes."
+        )
+    } else {
+        message
+    }
+}
+
 const DNF_METADATA_NOTE: &str =
     "Used cached DNF repository metadata; metadata freshness was not verified.";
 
@@ -65,9 +76,20 @@ pub(crate) async fn discover() -> BackendResult {
 
     for (path, entry) in entries {
         match package_for_file(&path).await {
-            Ok(Some((package_name, version, architecture, publisher))) => {
+            Ok(Some((package_name, version, architecture, publisher, package_size))) => {
                 let path_id = path.to_string_lossy();
                 let installation_id = format!("rpm:{package_name}:{path_id}");
+                let mut storage = StorageBreakdown::default();
+                if let Some(bytes) = package_size {
+                    storage.package_owned = StorageValue {
+                        bytes: Some(bytes),
+                        status: StorageMeasurementStatus::Estimated,
+                        explanation: Some(
+                            "RPM recorded payload size for the owning package; not a per-application total."
+                                .to_owned(),
+                        ),
+                    };
+                }
                 applications.push(InstalledApplication::read_only(
                     installation_id,
                     entry.name,
@@ -76,9 +98,11 @@ pub(crate) async fn discover() -> BackendResult {
                     ApplicationMetadata {
                         application_identifier: Some(entry.desktop_id),
                         package_name: Some(package_name),
+                        icon_name: entry.icon,
                         version,
                         architecture,
                         publisher,
+                        storage: Some(storage),
                         ..ApplicationMetadata::default()
                     },
                 ));
@@ -152,7 +176,7 @@ pub(crate) async fn check_updates(
             );
         }
         Err(CommandError::Failed(message)) => {
-            let error = update_error(UpdateErrorCode::QueryFailed, message);
+            let error = update_error(UpdateErrorCode::QueryFailed, explain_dnf_failure(message));
             return BackendUpdateResult::failed(
                 source.clone(),
                 scope.clone(),
@@ -272,7 +296,7 @@ fn update_record_for_application(
             record(
                 application,
                 UpdateAvailability::Available,
-                Some(update.evr.clone()),
+                Some(without_zero_epoch(&update.evr).to_owned()),
                 update.repository.clone(),
                 None,
             ),
@@ -343,7 +367,16 @@ fn visible_desktop_entries() -> (Vec<(PathBuf, desktop_entry::DesktopEntry)>, Ve
 
 async fn package_for_file(
     path: &Path,
-) -> Result<Option<(String, Option<String>, Option<String>, Option<String>)>, String> {
+) -> Result<
+    Option<(
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<u64>,
+    )>,
+    String,
+> {
     let mut arguments = string_arguments(&["-qf", "--qf", RPM_QUERY_FORMAT]);
     arguments.push(OsString::from(path.as_os_str()));
     let result = output("rpm", &arguments, RPM_TIMEOUT)
@@ -361,12 +394,18 @@ async fn package_for_file(
     }
 
     let metadata = String::from_utf8_lossy(&result.stdout);
-    let Some((name, version, architecture, publisher)) = metadata
+    let Some((name, version, architecture, publisher, size)) = metadata
         .trim_end()
         .split_once('\t')
         .and_then(|(name, rest)| {
-            let mut fields = rest.splitn(3, '\t');
-            Some((name, fields.next()?, fields.next()?, fields.next()?))
+            let mut fields = rest.splitn(4, '\t');
+            Some((
+                name,
+                fields.next()?,
+                fields.next()?,
+                fields.next()?,
+                fields.next()?,
+            ))
         })
     else {
         return Err(format!(
@@ -384,10 +423,17 @@ async fn package_for_file(
 
     Ok(Some((
         name.to_owned(),
-        optional_metadata(version),
+        optional_metadata(without_zero_epoch(version)),
         optional_metadata(architecture),
         optional_metadata(publisher),
+        size.trim().parse::<u64>().ok(),
     )))
+}
+
+/// Some packages set epoch 0 explicitly, which RPM prints as `0:1.0-1` while
+/// PackageKit and DNF print `1.0-1`. Both mean the same version.
+pub(crate) fn without_zero_epoch(evr: &str) -> &str {
+    evr.strip_prefix("0:").unwrap_or(evr)
 }
 
 fn optional_metadata(value: &str) -> Option<String> {
@@ -427,6 +473,14 @@ mod tests {
                 ..ApplicationMetadata::default()
             },
         )
+    }
+
+    #[test]
+    fn drops_only_a_zero_epoch() {
+        assert_eq!(without_zero_epoch("0:1.1.2-1"), "1.1.2-1");
+        assert_eq!(without_zero_epoch("1:3.8.4.1-1.fc44"), "1:3.8.4.1-1.fc44");
+        assert_eq!(without_zero_epoch("10:2.0-1"), "10:2.0-1");
+        assert_eq!(without_zero_epoch("2.0-1"), "2.0-1");
     }
 
     #[test]

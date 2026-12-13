@@ -5,7 +5,8 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBeha
 
 use super::model::{
     AuthorizationRequirement, ConfirmationStatus, OperationError, OperationErrorCode,
-    OperationHistoryEntry, OperationPreview, OperationState, PreviewStatus,
+    OperationHistoryEntry, OperationPreview, OperationState, PreviewStatus, UpdateAllPreview,
+    UpdateAllState,
 };
 
 const HISTORY_LIMIT: usize = 200;
@@ -58,10 +59,48 @@ impl OperationStore {
         Ok(Self { connection })
     }
 
+    /// Cancels previews for `installation_id` that were shown but never
+    /// confirmed. A preview the user walked away from must not block a new
+    /// preview of the same application. Confirmed, authorized or running
+    /// operations are left untouched.
+    pub(crate) fn supersede_unconfirmed_previews(
+        &mut self,
+        installation_id: &str,
+    ) -> Result<usize, OperationError> {
+        let stale: Vec<String> = {
+            let mut statement = self
+                .connection
+                .prepare(
+                    "SELECT operation_id FROM operations
+                     WHERE target_installation_id = ?1
+                       AND state = 'awaiting_confirmation'",
+                )
+                .map_err(sqlite_error)?;
+            let rows = statement
+                .query_map([installation_id], |row| row.get::<_, String>(0))
+                .map_err(sqlite_error)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(sqlite_error)?;
+            rows
+        };
+        let mut superseded = 0;
+        for operation_id in stale {
+            match self.cancel(&operation_id) {
+                Ok(_) => superseded += 1,
+                // Another writer moved it on (confirmed or cancelled) first;
+                // the duplicate check in persist_preview still applies.
+                Err(error) if error.code == OperationErrorCode::InvalidStateTransition => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(superseded)
+    }
+
     pub(crate) fn persist_preview(
         &mut self,
         preview: &OperationPreview,
     ) -> Result<OperationPreview, OperationError> {
+        self.supersede_unconfirmed_previews(&preview.target.installation.value)?;
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -85,6 +124,37 @@ impl OperationStore {
                 code: OperationErrorCode::DuplicateOperation,
                 message: "An active operation already exists for this installation.".to_owned(),
             });
+        }
+        if preview.target.source == Some(crate::inventory::InstallationSource::Rpm) {
+            let source = enum_value(&crate::inventory::InstallationSource::Rpm)?;
+            let mut statement = transaction
+                .prepare(
+                    "SELECT preview_json FROM operations
+                     WHERE source = ?1
+                       AND state IN ('preparing', 'validating_target', 'preview_ready',
+                                     'awaiting_confirmation', 'awaiting_authorization',
+                                     'approved', 'running', 'verifying_result',
+                                     'partially_completed')",
+                )
+                .map_err(sqlite_error)?;
+            let active_previews = statement
+                .query_map([source], |row| row.get::<_, String>(0))
+                .map_err(sqlite_error)?
+                .map(|row| row.map_err(sqlite_error))
+                .collect::<Result<Vec<_>, _>>()?;
+            for serialized in active_previews {
+                let active: OperationPreview =
+                    serde_json::from_str(&serialized).map_err(json_error)?;
+                if super::rpm::same_rpm_package_identity(
+                    active.target.backend_identity.as_deref(),
+                    preview.target.backend_identity.as_deref(),
+                ) {
+                    return Err(OperationError {
+                        code: OperationErrorCode::DuplicateOperation,
+                        message: "An active operation already targets this RPM package.".to_owned(),
+                    });
+                }
+            }
         }
 
         let preview_json = serde_json::to_string(preview).map_err(json_error)?;
@@ -154,8 +224,7 @@ impl OperationStore {
             OperationState::Running => {
                 return Err(OperationError {
                     code: OperationErrorCode::CancellationUnsupported,
-                    message: "There is no running package transaction to cancel in this milestone."
-                        .to_owned(),
+                    message: "This running operation cannot be cancelled.".to_owned(),
                 });
             }
             _ => {
@@ -266,7 +335,9 @@ impl OperationStore {
         preview.completed_at_epoch_ms = None;
         preview.result = None;
         preview.error = None;
-        preview.progress = Some(super::progress("Reconciling the saved snapd change."));
+        preview.progress = Some(super::progress(
+            "Reconciling the saved package-manager transaction.",
+        ));
         self.update_preview(&preview, &expected_state)?;
         Ok(preview)
     }
@@ -285,6 +356,24 @@ impl OperationStore {
         preview.snap_change_id = Some(change_id);
         preview.progress = Some(super::progress(
             "snapd accepted the request; monitoring its change.",
+        ));
+        self.update_preview(&preview, &OperationState::Running)
+    }
+
+    pub(crate) fn set_packagekit_transaction_id(
+        &mut self,
+        operation_id: &str,
+        transaction_id: String,
+    ) -> Result<(), OperationError> {
+        let mut preview = self.load_preview(operation_id)?;
+        if preview.state != OperationState::Running {
+            return Err(invalid_transition(
+                "A PackageKit transaction ID can only be recorded for a running operation.",
+            ));
+        }
+        preview.packagekit_transaction_id = Some(transaction_id);
+        preview.progress = Some(super::progress(
+            "PackageKit accepted the request; monitoring its transaction.",
         ));
         self.update_preview(&preview, &OperationState::Running)
     }
@@ -373,6 +462,147 @@ impl OperationStore {
                     error: preview.error,
                 })
             })
+            .collect()
+    }
+
+    pub(crate) fn persist_update_all(
+        &mut self,
+        preview: &UpdateAllPreview,
+    ) -> Result<UpdateAllPreview, OperationError> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(sqlite_error)?;
+        let active: i64 = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM update_all_operations
+                    WHERE state IN ('preparing', 'awaiting_confirmation', 'approved', 'running')
+                 )",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(sqlite_error)?;
+        if active != 0 {
+            return Err(OperationError {
+                code: OperationErrorCode::DuplicateOperation,
+                message: "An Update All operation is already active.".to_owned(),
+            });
+        }
+        let serialized = serde_json::to_string(preview).map_err(json_error)?;
+        transaction
+            .execute(
+                "INSERT INTO update_all_operations (
+                    operation_id, state, started_at_epoch_ms,
+                    completed_at_epoch_ms, preview_json
+                 ) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    preview.operation_id.value,
+                    enum_value(&preview.state)?,
+                    to_sqlite_timestamp(preview.started_at_epoch_ms),
+                    to_sqlite_timestamp(preview.completed_at_epoch_ms),
+                    serialized,
+                ],
+            )
+            .map_err(sqlite_error)?;
+        transaction.commit().map_err(sqlite_error)?;
+        Ok(preview.clone())
+    }
+
+    pub(crate) fn get_update_all(
+        &self,
+        operation_id: &str,
+    ) -> Result<UpdateAllPreview, OperationError> {
+        let serialized: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT preview_json FROM update_all_operations WHERE operation_id = ?1",
+                [operation_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(sqlite_error)?;
+        serialized
+            .ok_or_else(|| OperationError {
+                code: OperationErrorCode::InvalidTarget,
+                message: "Update All operation ID was not found in local history.".to_owned(),
+            })
+            .and_then(|serialized| serde_json::from_str(&serialized).map_err(json_error))
+    }
+
+    /// Persists an Update All batch if it is still in `expected_state`.
+    ///
+    /// A cancellation request is sticky: once any writer has recorded
+    /// `cancellation_requested`, a later write from a stale in-memory copy
+    /// cannot clear it. The merged flag is written back into `preview` so the
+    /// caller observes the request immediately.
+    pub(crate) fn update_update_all(
+        &mut self,
+        preview: &mut UpdateAllPreview,
+        expected_state: &UpdateAllState,
+    ) -> Result<(), OperationError> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(sqlite_error)?;
+        let stored: Option<String> = transaction
+            .query_row(
+                "SELECT preview_json FROM update_all_operations WHERE operation_id = ?1",
+                [&preview.operation_id.value],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(sqlite_error)?;
+        if let Some(stored) = stored {
+            let stored: UpdateAllPreview = serde_json::from_str(&stored).map_err(json_error)?;
+            if stored.cancellation_requested {
+                preview.cancellation_requested = true;
+            }
+        }
+        let serialized = serde_json::to_string(&*preview).map_err(json_error)?;
+        let changed = transaction
+            .execute(
+                "UPDATE update_all_operations
+                 SET state = ?2, completed_at_epoch_ms = ?3, preview_json = ?4
+                 WHERE operation_id = ?1 AND state = ?5",
+                params![
+                    preview.operation_id.value,
+                    enum_value(&preview.state)?,
+                    to_sqlite_timestamp(preview.completed_at_epoch_ms),
+                    serialized,
+                    enum_value(expected_state)?,
+                ],
+            )
+            .map_err(sqlite_error)?;
+        if changed != 1 {
+            return Err(invalid_transition(
+                "Update All state changed unexpectedly; the transition was rejected.",
+            ));
+        }
+        transaction.commit().map_err(sqlite_error)?;
+        Ok(())
+    }
+
+    pub(crate) fn update_all_history(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<UpdateAllPreview>, OperationError> {
+        let limit = limit.clamp(1, HISTORY_LIMIT) as i64;
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT preview_json FROM update_all_operations
+                 ORDER BY started_at_epoch_ms DESC LIMIT ?1",
+            )
+            .map_err(sqlite_error)?;
+        let previews = statement
+            .query_map([limit], |row| row.get::<_, String>(0))
+            .map_err(sqlite_error)?
+            .map(|row| row.map_err(sqlite_error))
+            .collect::<Result<Vec<_>, _>>()?;
+        previews
+            .iter()
+            .map(|serialized| serde_json::from_str(serialized).map_err(json_error))
             .collect()
     }
 
@@ -478,9 +708,16 @@ fn migrate(connection: &Connection) -> Result<(), OperationError> {
         2 => {
             let migration = include_str!("../../migrations/0003_operation_events.sql");
             let batch = format!("BEGIN IMMEDIATE;\n{migration}\nPRAGMA user_version = 3;\nCOMMIT;");
-            connection.execute_batch(&batch).map_err(sqlite_error)
+            connection.execute_batch(&batch).map_err(sqlite_error)?;
+            migrate(connection)
         }
-        3 => Ok(()),
+        3 => {
+            let migration = include_str!("../../migrations/0004_update_all_operations.sql");
+            let batch = format!("BEGIN IMMEDIATE;\n{migration}\nPRAGMA user_version = 4;\nCOMMIT;");
+            connection.execute_batch(&batch).map_err(sqlite_error)?;
+            migrate(connection)
+        }
+        4 => Ok(()),
         _ => Err(persistence_error(format!(
             "Database schema version {version} is newer than this application."
         ))),
@@ -567,6 +804,7 @@ mod tests {
     use crate::inventory::model::{InstallationScope, InstallationSource};
     use crate::operations::model::{
         InstallationIdentity, OperationOutcome, OperationTarget, OperationType, PreviewStatus,
+        UpdateAllItem, UpdateAllItemState, UpdateAllPreview, UpdateAllState,
     };
 
     fn temporary_database_path() -> PathBuf {
@@ -595,6 +833,7 @@ mod tests {
                 display_name: Some("Example".to_owned()),
                 source: Some(InstallationSource::Rpm),
                 scope: Some(InstallationScope::System),
+                installation_location: None,
                 application_identifier: Some("org.example.App".to_owned()),
                 architecture: Some("x86_64".to_owned()),
                 branch: None,
@@ -622,6 +861,7 @@ mod tests {
             result: None,
             error: None,
             snap_change_id: None,
+            packagekit_transaction_id: None,
             preview_text: Some("not persisted".to_owned()),
             started_at_epoch_ms: Some(123),
             completed_at_epoch_ms: None,
@@ -634,6 +874,74 @@ mod tests {
         }
     }
 
+    fn update_all_preview(operation_id: &str) -> UpdateAllPreview {
+        UpdateAllPreview {
+            operation_id: super::super::model::OperationId {
+                value: operation_id.to_owned(),
+            },
+            state: UpdateAllState::AwaitingConfirmation,
+            items: vec![UpdateAllItem {
+                update: crate::inventory::updates::UpdateRecord {
+                    installation_id: "flatpak:user:org.example.App:x86_64:stable".to_owned(),
+                    application_identifier: Some("org.example.App".to_owned()),
+                    package_name: Some("org.example.App".to_owned()),
+                    display_name: "Example".to_owned(),
+                    source: InstallationSource::Flatpak,
+                    scope: InstallationScope::User,
+                    installed_version: Some("1.0".to_owned()),
+                    available_version: Some("2.0".to_owned()),
+                    available_revision: None,
+                    available_commit: Some("b".repeat(64)),
+                    architecture: Some("x86_64".to_owned()),
+                    available_origin: Some("flathub".to_owned()),
+                    target_kind: crate::inventory::updates::UpdateTargetKind::Application,
+                    status: crate::inventory::updates::UpdateAvailability::Available,
+                    error: None,
+                },
+                state: UpdateAllItemState::Ready,
+                operation_id: Some(super::super::model::OperationId {
+                    value: "child-1".to_owned(),
+                }),
+                operation: None,
+                error: None,
+                remaining_pending: true,
+            }],
+            sources: Vec::new(),
+            active_operation_id: None,
+            cancellation_requested: false,
+            progress: None,
+            started_at_epoch_ms: Some(123),
+            completed_at_epoch_ms: None,
+            error: None,
+        }
+    }
+
+    #[test]
+    fn persists_update_all_preview_and_rejects_a_second_active_batch() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        let batch = update_all_preview("batch-1");
+        store.persist_update_all(&batch).expect("persist batch");
+        let duplicate = store
+            .persist_update_all(&update_all_preview("batch-2"))
+            .expect_err("only one active batch");
+
+        assert_eq!(duplicate.code, OperationErrorCode::DuplicateOperation);
+        assert_eq!(
+            store.get_update_all("batch-1").expect("stored batch"),
+            batch
+        );
+        drop(store);
+
+        let store = OperationStore::open(&path).expect("reopened SQLite database");
+        assert_eq!(
+            store.update_all_history(10).expect("batch history").len(),
+            1
+        );
+        drop(store);
+        clean_database(&path);
+    }
+
     #[test]
     fn persists_preview_without_command_output_and_rejects_duplicates() {
         let path = temporary_database_path();
@@ -644,6 +952,7 @@ mod tests {
                 OperationState::AwaitingConfirmation,
             ))
             .expect("first preview");
+        store.confirm("operation-1").expect("confirm first preview");
         let duplicate = store
             .persist_preview(&preview(
                 "operation-2",
@@ -662,6 +971,53 @@ mod tests {
         );
         assert_eq!(store.history(10).expect("history").len(), 1);
         drop(store);
+        clean_database(&path);
+    }
+
+    #[test]
+    fn prevents_parallel_operations_for_multiple_launchers_from_one_rpm() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        let mut first = preview("rpm-launcher-1", OperationState::AwaitingConfirmation);
+        first.target.backend_identity = Some("example;1.0;x86_64;@System".to_owned());
+        store.persist_preview(&first).expect("first preview");
+
+        let mut second = preview("rpm-launcher-2", OperationState::AwaitingConfirmation);
+        second.target.installation.value =
+            "rpm:example:/usr/share/applications/example-tools.desktop".to_owned();
+        second.target.backend_identity = Some("example;2.0;x86_64;updates".to_owned());
+        assert_eq!(
+            store
+                .persist_preview(&second)
+                .expect_err("same RPM target is already active")
+                .code,
+            OperationErrorCode::DuplicateOperation
+        );
+        clean_database(&path);
+    }
+
+    #[test]
+    fn persists_packagekit_transaction_id_for_recovery() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        let mut operation = preview("rpm-running", OperationState::AwaitingConfirmation);
+        operation.confirmation_status = ConfirmationStatus::Confirmed;
+        store.persist_preview(&operation).expect("persist preview");
+        store.confirm("rpm-running").expect("confirm preview");
+        store
+            .begin_execution("rpm-running")
+            .expect("begin execution");
+        store
+            .set_packagekit_transaction_id("rpm-running", "/42_abcd".to_owned())
+            .expect("save PackageKit transaction ID");
+        assert_eq!(
+            store
+                .get("rpm-running")
+                .expect("operation history")
+                .packagekit_transaction_id
+                .as_deref(),
+            Some("/42_abcd")
+        );
         clean_database(&path);
     }
 
@@ -702,10 +1058,83 @@ mod tests {
         second.target.installation.value = "snap:example".to_owned();
 
         store.persist_preview(&first).expect("first Snap preview");
+        store
+            .confirm("snap-operation-one")
+            .expect("confirm first Snap preview");
         let duplicate = store
             .persist_preview(&second)
             .expect_err("same Snap cannot have parallel operations");
         assert_eq!(duplicate.code, OperationErrorCode::DuplicateOperation);
+        drop(store);
+        clean_database(&path);
+    }
+
+    #[test]
+    fn new_preview_supersedes_an_unconfirmed_preview_of_the_same_target() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        store
+            .persist_preview(&preview("abandoned", OperationState::AwaitingConfirmation))
+            .expect("first preview");
+        store
+            .persist_preview(&preview("fresh", OperationState::AwaitingConfirmation))
+            .expect("an abandoned preview must not block a new one");
+
+        let abandoned = store.get("abandoned").expect("abandoned preview");
+        assert_eq!(abandoned.state, OperationState::Cancelled);
+        assert_eq!(abandoned.confirmation_status, ConfirmationStatus::Cancelled);
+        assert_eq!(
+            store.get("fresh").expect("fresh preview").state,
+            OperationState::AwaitingConfirmation
+        );
+        drop(store);
+        clean_database(&path);
+    }
+
+    #[test]
+    fn update_all_cancellation_survives_a_stale_writer() {
+        let path = temporary_database_path();
+        let mut store = OperationStore::open(&path).expect("SQLite database");
+        let mut batch = UpdateAllPreview {
+            operation_id: super::super::model::OperationId {
+                value: "batch-cancel".to_owned(),
+            },
+            state: UpdateAllState::Running,
+            items: Vec::new(),
+            sources: Vec::new(),
+            active_operation_id: None,
+            cancellation_requested: false,
+            progress: None,
+            started_at_epoch_ms: Some(1),
+            completed_at_epoch_ms: None,
+            error: None,
+        };
+        store.persist_update_all(&batch).expect("persist batch");
+
+        // cancel() records the request while a child update is running.
+        let mut cancelled = store.get_update_all("batch-cancel").expect("stored batch");
+        cancelled.cancellation_requested = true;
+        store
+            .update_update_all(&mut cancelled, &UpdateAllState::Running)
+            .expect("record cancellation");
+
+        // execute() then persists progress from its older in-memory copy.
+        assert!(!batch.cancellation_requested);
+        store
+            .update_update_all(&mut batch, &UpdateAllState::Running)
+            .expect("persist progress");
+
+        assert!(
+            batch.cancellation_requested,
+            "writer must observe the request"
+        );
+        assert!(
+            store
+                .get_update_all("batch-cancel")
+                .expect("stored batch")
+                .cancellation_requested,
+            "a stale write must not clear a recorded cancellation"
+        );
         drop(store);
         clean_database(&path);
     }

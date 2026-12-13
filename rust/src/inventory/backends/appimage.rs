@@ -4,7 +4,7 @@ use crate::inventory::backends::desktop_entry::{self, DesktopEntry};
 use crate::inventory::backends::BackendResult;
 use crate::inventory::model::{
     ApplicationMetadata, BackendState, InstallationScope, InstallationSource, InstalledApplication,
-    InventorySourceStatus,
+    InventorySourceStatus, StorageBreakdown, StorageValue,
 };
 use crate::inventory::updates::{
     inventory_failure, record, update_error, BackendUpdateResult, UpdateAvailability,
@@ -70,6 +70,23 @@ pub(crate) async fn discover() -> BackendResult {
                 Ok(None) => {}
                 Err(error) => errors.push(error),
             }
+        }
+    }
+
+    let mut image_counts = std::collections::HashMap::<String, usize>::new();
+    for application in &applications {
+        if let Some(path) = application.installation_location.as_ref() {
+            *image_counts.entry(path.clone()).or_default() += 1;
+        }
+    }
+    for application in &mut applications {
+        if application
+            .installation_location
+            .as_ref()
+            .and_then(|path| image_counts.get(path))
+            .is_some_and(|count| *count > 1)
+        {
+            application.management.can_uninstall = false;
         }
     }
 
@@ -179,23 +196,42 @@ fn registered_appimage(
     } else {
         InstallationScope::System
     };
-    let path = resolved.to_string_lossy();
-    let entry_path = entry_path.to_string_lossy();
-    let installation_id = format!("appimage:{path}:{entry_path}");
-    Ok(Some(InstalledApplication::read_only(
+    let image_path = Path::new(&exec_target);
+    let path = image_path.to_string_lossy();
+    let entry_path_string = entry_path.to_string_lossy();
+    let installation_id = format!("appimage:{path}:{entry_path_string}");
+    let storage = StorageBreakdown {
+        application_owned: StorageValue::measured(
+            metadata.len(),
+            "Exact AppImage file size; excludes shared files and application data.",
+        ),
+        total: StorageValue::unknown(
+            "The image file is measured, but associated data and other storage are not.",
+        ),
+        ..StorageBreakdown::default()
+    };
+    let mut application = InstalledApplication::read_only(
         installation_id,
         entry.name.clone(),
         InstallationSource::AppImage,
         scope,
         ApplicationMetadata {
             application_identifier: Some(entry.desktop_id.clone()),
+            backend_identity: Some(entry_path_string.into_owned()),
+            version: entry.appimage_version.clone(),
             installation_location: Some(path.into_owned()),
+            icon_name: entry.icon.clone(),
+            storage: Some(storage),
             ..ApplicationMetadata::default()
         },
-    )))
+    );
+    application.management.can_uninstall = application.scope == InstallationScope::User
+        && is_managed_file(image_path, &home_directory())
+        && is_managed_file(entry_path, &user_applications_directory());
+    Ok(Some(application))
 }
 
-fn has_appimage_magic(path: &Path) -> Result<bool, String> {
+pub(crate) fn has_appimage_magic(path: &Path) -> Result<bool, String> {
     use std::io::Read;
 
     let mut file = std::fs::File::open(path).map_err(|error| {
@@ -219,22 +255,75 @@ fn has_appimage_magic(path: &Path) -> Result<bool, String> {
 }
 
 #[cfg(unix)]
-fn is_executable(metadata: &std::fs::Metadata) -> bool {
+pub(crate) fn is_executable(metadata: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     metadata.permissions().mode() & 0o111 != 0
 }
 
 #[cfg(not(unix))]
-fn is_executable(_metadata: &std::fs::Metadata) -> bool {
+pub(crate) fn is_executable(_metadata: &std::fs::Metadata) -> bool {
     false
 }
 
 fn is_user_entry(path: &Path) -> bool {
-    let user_applications = std::env::var_os("XDG_DATA_HOME")
+    path.starts_with(user_applications_directory())
+}
+
+pub(crate) fn user_applications_directory() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
-        .map(|path| path.join("applications"));
-    user_applications.is_some_and(|directory| path.starts_with(directory))
+        .unwrap_or_default()
+        .join("applications")
+}
+
+/// AppImages may be removed only from inside the user's own home directory.
+pub(crate) fn home_directory() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+}
+
+pub(crate) fn is_managed_file(path: &Path, root: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    let Ok(root_metadata) = std::fs::symlink_metadata(root) else {
+        return false;
+    };
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return false;
+    }
+    let Ok(path_metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if path_metadata.file_type().is_symlink()
+        || !path_metadata.is_file()
+        || path_metadata.nlink() != 1
+    {
+        return false;
+    }
+    let (Ok(canonical_root), Ok(canonical_path)) =
+        (std::fs::canonicalize(root), std::fs::canonicalize(path))
+    else {
+        return false;
+    };
+    let Ok(relative) = path.strip_prefix(root) else {
+        return false;
+    };
+    if !canonical_path.starts_with(&canonical_root) {
+        return false;
+    }
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        current.push(component);
+        let Ok(metadata) = std::fs::symlink_metadata(&current) else {
+            return false;
+        };
+        if metadata.file_type().is_symlink() {
+            return false;
+        }
+    }
+    true
 }
 
 fn locale() -> Option<String> {
@@ -303,7 +392,7 @@ mod tests {
             .expect("executable permissions");
 
         let contents = format!(
-            "[Desktop Entry]\nType=Application\nName=Sample App\nExec=\"{}\" %U\n",
+            "[Desktop Entry]\nType=Application\nName=Sample App\nX-AppImage-Version=1.2.3\nExec=\"{}\" %U\n",
             image_path.display()
         );
         let entry =
@@ -315,6 +404,15 @@ mod tests {
         assert_eq!(
             registered.installation_location.as_deref(),
             Some(image_path.to_string_lossy().as_ref())
+        );
+        assert_eq!(registered.version.as_deref(), Some("1.2.3"));
+        assert_eq!(
+            registered.storage.application_owned.bytes,
+            Some(MAX_APPIMAGE_MAGIC_READ as u64)
+        );
+        assert_eq!(
+            registered.storage.total.status,
+            crate::inventory::model::StorageMeasurementStatus::Unknown
         );
 
         std::fs::write(&image_path, b"not an AppImage").expect("replace test fixture");

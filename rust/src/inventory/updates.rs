@@ -1,11 +1,14 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
+
 use crate::inventory::backends;
 use crate::inventory::model::{
     BackendState, InstallationScope, InstallationSource, InstalledApplication, InventorySnapshot,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UpdateAvailability {
     Available,
     UpToDate,
@@ -15,7 +18,8 @@ pub enum UpdateAvailability {
     CheckFailed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UpdateCheckStatus {
     Checked,
     Partial,
@@ -24,13 +28,15 @@ pub enum UpdateCheckStatus {
     Unsupported,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UpdateTargetKind {
     Application,
     Runtime,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UpdateErrorCode {
     ToolUnavailable,
     QueryFailed,
@@ -41,13 +47,13 @@ pub enum UpdateErrorCode {
     InventoryFailed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateError {
     pub code: UpdateErrorCode,
     pub message: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateRecord {
     pub installation_id: String,
     pub application_identifier: Option<String>,
@@ -66,7 +72,7 @@ pub struct UpdateRecord {
     pub error: Option<UpdateError>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateSourceStatus {
     pub source: InstallationSource,
     pub scope: InstallationScope,
@@ -76,7 +82,7 @@ pub struct UpdateSourceStatus {
     pub error: Option<UpdateError>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateSnapshot {
     pub checked_at_epoch_ms: Option<u64>,
     pub results: Vec<UpdateRecord>,

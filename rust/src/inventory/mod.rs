@@ -1,5 +1,6 @@
 pub(crate) mod backends;
 mod engine;
+mod icons;
 pub mod model;
 pub mod updates;
 

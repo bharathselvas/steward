@@ -5,6 +5,8 @@ pub(crate) struct DesktopEntry {
     pub desktop_id: String,
     pub name: String,
     pub exec: String,
+    pub icon: Option<String>,
+    pub appimage_version: Option<String>,
 }
 
 pub(crate) fn parse(path: &Path, contents: &str, locale: Option<&str>) -> Option<DesktopEntry> {
@@ -13,6 +15,8 @@ pub(crate) fn parse(path: &Path, contents: &str, locale: Option<&str>) -> Option
     let mut name = None;
     let mut localized_name = None;
     let mut exec = None;
+    let mut icon = None;
+    let mut appimage_version = None;
     let mut hidden = false;
     let mut no_display = false;
 
@@ -32,6 +36,8 @@ pub(crate) fn parse(path: &Path, contents: &str, locale: Option<&str>) -> Option
             "Type" => entry_type = Some(value),
             "Name" => name = Some(value),
             "Exec" => exec = Some(value),
+            "Icon" => icon = Some(value),
+            "X-AppImage-Version" => appimage_version = Some(value),
             "Hidden" => hidden = value.eq_ignore_ascii_case("true"),
             "NoDisplay" => no_display = value.eq_ignore_ascii_case("true"),
             _ if locale.is_some_and(|locale| {
@@ -65,6 +71,14 @@ pub(crate) fn parse(path: &Path, contents: &str, locale: Option<&str>) -> Option
         desktop_id: desktop_id.to_owned(),
         name,
         exec: exec.to_owned(),
+        icon: icon
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        appimage_version: appimage_version
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
     })
 }
 
@@ -145,6 +159,7 @@ mod tests {
         .expect("visible application should parse");
 
         assert_eq!(entry.name, "Example UK");
+        assert_eq!(entry.appimage_version.as_deref(), None);
         assert_eq!(
             first_exec_argument(&entry.exec).as_deref(),
             Some("/home/user/My App.AppImage")

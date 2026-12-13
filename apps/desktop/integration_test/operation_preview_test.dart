@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:steward/src/rust/api.dart';
@@ -8,7 +7,7 @@ import 'package:steward/src/rust/operations/model.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('DNF uninstall preview reports real planned package changes', (
+  testWidgets('RPM uninstall requires a safe exact PackageKit plan', (
     tester,
   ) async {
     await RustLib.init();
@@ -25,23 +24,40 @@ void main() {
     );
 
     expect(preview.target.installation.value, target.installationId);
-    expect(preview.previewStatus, PreviewStatus.incomplete);
-    expect(preview.state, OperationState.awaitingConfirmation);
-    expect(preview.previewText, contains('Operation aborted by the user.'));
+    expect(
+      preview.authorizationRequirement,
+      AuthorizationRequirement.polkitRequired,
+    );
+    expect(preview.affectedPackages, isNotEmpty);
     expect(
       preview.affectedPackages.any(
         (package) =>
-            package.packageName == target.packageName && package.isTarget,
+            package.isTarget && package.packageName == target.packageName,
       ),
       isTrue,
     );
-    expect(
-      preview.affectedPackages.any(
-        (package) => package.packageName == 'python3-chardet',
-      ),
-      isTrue,
-    );
-    expect(preview.diskSpaceImpact?.installedDeltaBytes, -27 * 1024 * 1024);
-    debugPrint('READ-ONLY DNF PREVIEW:\n${preview.previewText}');
+    expect(preview.previewText, isNull);
+    expect(preview.diskSpaceImpact, isNull);
+    if (preview.previewStatus == PreviewStatus.complete) {
+      expect(preview.state, OperationState.awaitingConfirmation);
+      expect(preview.confirmationStatus, ConfirmationStatus.pending);
+      // Unused dependencies may be removed along with the application, but a
+      // plan never installs or updates anything.
+      expect(
+        preview.affectedPackages,
+        everyElement(
+          predicate<AffectedPackage>(
+            (package) => package.change == PackageChangeKind.remove,
+          ),
+        ),
+      );
+    } else {
+      expect(preview.previewStatus, PreviewStatus.unsupported);
+      expect(preview.state, OperationState.failed);
+      expect(
+        preview.error?.code,
+        OperationErrorCode.dependencyResolutionFailed,
+      );
+    }
   });
 }

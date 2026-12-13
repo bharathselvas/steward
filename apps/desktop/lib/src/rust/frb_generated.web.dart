@@ -60,7 +60,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OperationError dco_decode_box_autoadd_operation_error(dynamic raw);
 
   @protected
+  OperationId dco_decode_box_autoadd_operation_id(dynamic raw);
+
+  @protected
   OperationOutcome dco_decode_box_autoadd_operation_outcome(dynamic raw);
+
+  @protected
+  OperationPreview dco_decode_box_autoadd_operation_preview(dynamic raw);
 
   @protected
   OperationProgress dco_decode_box_autoadd_operation_progress(dynamic raw);
@@ -76,6 +82,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  UpdateAllState dco_decode_box_autoadd_update_all_state(dynamic raw);
 
   @protected
   UpdateError dco_decode_box_autoadd_update_error(dynamic raw);
@@ -131,6 +140,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<UpdateAllItem> dco_decode_list_update_all_item(dynamic raw);
+
+  @protected
+  List<UpdateAllPreview> dco_decode_list_update_all_preview(dynamic raw);
 
   @protected
   List<UpdateRecord> dco_decode_list_update_record(dynamic raw);
@@ -210,7 +225,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OperationError? dco_decode_opt_box_autoadd_operation_error(dynamic raw);
 
   @protected
+  OperationId? dco_decode_opt_box_autoadd_operation_id(dynamic raw);
+
+  @protected
   OperationOutcome? dco_decode_opt_box_autoadd_operation_outcome(dynamic raw);
+
+  @protected
+  OperationPreview? dco_decode_opt_box_autoadd_operation_preview(dynamic raw);
 
   @protected
   OperationProgress? dco_decode_opt_box_autoadd_operation_progress(dynamic raw);
@@ -228,6 +249,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
 
   @protected
+  UpdateAllState? dco_decode_opt_box_autoadd_update_all_state(dynamic raw);
+
+  @protected
   UpdateError? dco_decode_opt_box_autoadd_update_error(dynamic raw);
 
   @protected
@@ -237,7 +261,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PreviewStatus dco_decode_preview_status(dynamic raw);
 
   @protected
+  StorageBreakdown dco_decode_storage_breakdown(dynamic raw);
+
+  @protected
   StorageMeasurementStatus dco_decode_storage_measurement_status(dynamic raw);
+
+  @protected
+  StorageValue dco_decode_storage_value(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -250,6 +280,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateAllCommandResult dco_decode_update_all_command_result(dynamic raw);
+
+  @protected
+  UpdateAllItem dco_decode_update_all_item(dynamic raw);
+
+  @protected
+  UpdateAllItemState dco_decode_update_all_item_state(dynamic raw);
+
+  @protected
+  UpdateAllPreview dco_decode_update_all_preview(dynamic raw);
+
+  @protected
+  UpdateAllState dco_decode_update_all_state(dynamic raw);
 
   @protected
   UpdateAvailability dco_decode_update_availability(dynamic raw);
@@ -322,7 +367,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  OperationId sse_decode_box_autoadd_operation_id(SseDeserializer deserializer);
+
+  @protected
   OperationOutcome sse_decode_box_autoadd_operation_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OperationPreview sse_decode_box_autoadd_operation_preview(
     SseDeserializer deserializer,
   );
 
@@ -346,6 +399,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  UpdateAllState sse_decode_box_autoadd_update_all_state(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UpdateError sse_decode_box_autoadd_update_error(SseDeserializer deserializer);
@@ -417,6 +475,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<UpdateAllItem> sse_decode_list_update_all_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<UpdateAllPreview> sse_decode_list_update_all_preview(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<UpdateRecord> sse_decode_list_update_record(
@@ -520,7 +588,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  OperationId? sse_decode_opt_box_autoadd_operation_id(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   OperationOutcome? sse_decode_opt_box_autoadd_operation_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OperationPreview? sse_decode_opt_box_autoadd_operation_preview(
     SseDeserializer deserializer,
   );
 
@@ -546,6 +624,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
+  UpdateAllState? sse_decode_opt_box_autoadd_update_all_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   UpdateError? sse_decode_opt_box_autoadd_update_error(
     SseDeserializer deserializer,
   );
@@ -559,9 +642,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PreviewStatus sse_decode_preview_status(SseDeserializer deserializer);
 
   @protected
+  StorageBreakdown sse_decode_storage_breakdown(SseDeserializer deserializer);
+
+  @protected
   StorageMeasurementStatus sse_decode_storage_measurement_status(
     SseDeserializer deserializer,
   );
+
+  @protected
+  StorageValue sse_decode_storage_value(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -574,6 +663,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateAllCommandResult sse_decode_update_all_command_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UpdateAllItem sse_decode_update_all_item(SseDeserializer deserializer);
+
+  @protected
+  UpdateAllItemState sse_decode_update_all_item_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UpdateAllPreview sse_decode_update_all_preview(SseDeserializer deserializer);
+
+  @protected
+  UpdateAllState sse_decode_update_all_state(SseDeserializer deserializer);
 
   @protected
   UpdateAvailability sse_decode_update_availability(
@@ -663,8 +771,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_operation_id(
+    OperationId self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_operation_outcome(
     OperationOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_operation_preview(
+    OperationPreview self,
     SseSerializer serializer,
   );
 
@@ -691,6 +811,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_update_all_state(
+    UpdateAllState self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_update_error(
@@ -785,6 +911,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_update_all_item(
+    List<UpdateAllItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_update_all_preview(
+    List<UpdateAllPreview> self,
     SseSerializer serializer,
   );
 
@@ -930,8 +1068,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_operation_id(
+    OperationId? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_operation_outcome(
     OperationOutcome? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_operation_preview(
+    OperationPreview? self,
     SseSerializer serializer,
   );
 
@@ -960,6 +1110,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_update_all_state(
+    UpdateAllState? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_update_error(
     UpdateError? self,
     SseSerializer serializer,
@@ -975,10 +1131,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_preview_status(PreviewStatus self, SseSerializer serializer);
 
   @protected
+  void sse_encode_storage_breakdown(
+    StorageBreakdown self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_storage_measurement_status(
     StorageMeasurementStatus self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_storage_value(StorageValue self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -991,6 +1156,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_all_command_result(
+    UpdateAllCommandResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_update_all_item(UpdateAllItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_all_item_state(
+    UpdateAllItemState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_update_all_preview(
+    UpdateAllPreview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_update_all_state(
+    UpdateAllState self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_update_availability(

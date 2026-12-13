@@ -1,9 +1,12 @@
+mod appimage;
 pub mod backend;
 mod flatpak;
 pub mod model;
 mod preview;
+mod rpm;
 mod snap;
 mod store;
+mod update_all;
 
 pub use model::{
     AffectedPackage, AuthorizationRequirement, ConfirmationStatus, DiskSpaceImpact,
@@ -11,6 +14,7 @@ pub use model::{
     OperationHistoryEntry, OperationHistorySnapshot, OperationId, OperationOutcome,
     OperationPreview, OperationProgress, OperationResult, OperationState, OperationTarget,
     OperationType, OperationWarning, OperationWarningCode, PackageChangeKind, PreviewStatus,
+    UpdateAllCommandResult, UpdateAllItem, UpdateAllItemState, UpdateAllPreview, UpdateAllState,
     WarningSeverity,
 };
 pub use preview::preview_operation;
@@ -89,6 +93,23 @@ pub async fn cancel_operation(operation_id: String) -> OperationCommandResult {
     {
         return snap::cancel(operation_id).await;
     }
+    if operation.state == OperationState::Running
+        && operation.target.source == Some(crate::inventory::InstallationSource::Rpm)
+    {
+        return rpm::cancel(operation_id).await;
+    }
+    if operation.state == OperationState::Running
+        && operation.target.source == Some(crate::inventory::InstallationSource::AppImage)
+    {
+        return OperationCommandResult {
+            operation_id: operation.operation_id,
+            state: Some(operation.state),
+            error: Some(OperationError {
+                code: OperationErrorCode::CancellationUnsupported,
+                message: "AppImage removal is a short local file operation and cannot be cancelled after it starts.".to_owned(),
+            }),
+        };
+    }
     update_operation(operation_id, OperationStore::cancel)
 }
 
@@ -98,6 +119,10 @@ pub async fn execute_operation(operation_id: String) -> OperationPreview {
         .map(|operation| operation.target.source);
     match source {
         Ok(Some(crate::inventory::InstallationSource::Snap)) => snap::execute(operation_id).await,
+        Ok(Some(crate::inventory::InstallationSource::Rpm)) => rpm::execute(operation_id).await,
+        Ok(Some(crate::inventory::InstallationSource::AppImage)) => {
+            appimage::execute(operation_id).await
+        }
         _ => flatpak::execute(operation_id).await,
     }
 }
@@ -109,12 +134,33 @@ pub fn operation_status(operation_id: String) -> OperationPreview {
     }
 }
 
+pub async fn preview_update_all() -> UpdateAllPreview {
+    update_all::preview().await
+}
+
+pub fn update_all_status(operation_id: String) -> UpdateAllPreview {
+    update_all::status(operation_id)
+}
+
+pub fn confirm_update_all(operation_id: String) -> UpdateAllCommandResult {
+    update_all::confirm(operation_id)
+}
+
+pub async fn cancel_update_all(operation_id: String) -> UpdateAllCommandResult {
+    update_all::cancel(operation_id).await
+}
+
+pub async fn execute_update_all(operation_id: String) -> UpdateAllPreview {
+    update_all::execute(operation_id).await
+}
+
 pub async fn recover_interrupted_operations() -> OperationHistorySnapshot {
     let entries = match OperationStore::open_default().and_then(|store| store.history(200)) {
         Ok(entries) => entries,
         Err(error) => {
             return OperationHistorySnapshot {
                 entries: Vec::new(),
+                update_all: Vec::new(),
                 error: Some(error),
             };
         }
@@ -131,6 +177,7 @@ pub async fn recover_interrupted_operations() -> OperationHistorySnapshot {
                 Err(error) => {
                     return OperationHistorySnapshot {
                         entries: Vec::new(),
+                        update_all: Vec::new(),
                         error: Some(error),
                     };
                 }
@@ -141,6 +188,7 @@ pub async fn recover_interrupted_operations() -> OperationHistorySnapshot {
                 if let Err(error) = flatpak::recover_interrupted(operation).await {
                     return OperationHistorySnapshot {
                         entries: Vec::new(),
+                        update_all: Vec::new(),
                         error: Some(error),
                     };
                 }
@@ -148,12 +196,32 @@ pub async fn recover_interrupted_operations() -> OperationHistorySnapshot {
                 if let Err(error) = snap::recover_interrupted(operation).await {
                     return OperationHistorySnapshot {
                         entries: Vec::new(),
+                        update_all: Vec::new(),
+                        error: Some(error),
+                    };
+                }
+            } else if operation.target.source == Some(crate::inventory::InstallationSource::Rpm) {
+                if let Err(error) = rpm::recover_interrupted(operation).await {
+                    return OperationHistorySnapshot {
+                        entries: Vec::new(),
+                        update_all: Vec::new(),
+                        error: Some(error),
+                    };
+                }
+            } else if operation.target.source
+                == Some(crate::inventory::InstallationSource::AppImage)
+            {
+                if let Err(error) = appimage::recover_interrupted(operation).await {
+                    return OperationHistorySnapshot {
+                        entries: Vec::new(),
+                        update_all: Vec::new(),
                         error: Some(error),
                     };
                 }
             } else if operation.state == OperationState::Running {
                 return OperationHistorySnapshot {
                     entries: Vec::new(),
+                    update_all: Vec::new(),
                     error: Some(OperationError {
                         code: OperationErrorCode::ExecutionDisabled,
                         message: "An interrupted operation uses a backend that cannot be reconciled automatically.".to_owned(),
@@ -162,17 +230,40 @@ pub async fn recover_interrupted_operations() -> OperationHistorySnapshot {
             }
         }
     }
+    if let Err(error) = update_all::recover_interrupted().await {
+        return OperationHistorySnapshot {
+            entries: Vec::new(),
+            update_all: Vec::new(),
+            error: Some(error),
+        };
+    }
     operation_history(200)
 }
 
 pub fn operation_history(limit: u32) -> OperationHistorySnapshot {
     match OperationStore::open_default().and_then(|store| store.history(limit as usize)) {
-        Ok(entries) => OperationHistorySnapshot {
-            entries,
-            error: None,
-        },
+        Ok(entries) => {
+            let update_all = match OperationStore::open_default()
+                .and_then(|store| store.update_all_history(limit as usize))
+            {
+                Ok(update_all) => update_all,
+                Err(error) => {
+                    return OperationHistorySnapshot {
+                        entries: Vec::new(),
+                        update_all: Vec::new(),
+                        error: Some(error),
+                    };
+                }
+            };
+            OperationHistorySnapshot {
+                entries,
+                update_all,
+                error: None,
+            }
+        }
         Err(error) => OperationHistorySnapshot {
             entries: Vec::new(),
+            update_all: Vec::new(),
             error: Some(error),
         },
     }
