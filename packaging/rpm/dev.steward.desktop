@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Steward
+GenericName=Application Manager
+Comment=Manage installed Linux applications
+Exec=steward
+Icon=dev.steward.desktop
+Terminal=false
+Categories=System;PackageManager;Utility;
+StartupNotify=true
+DBusActivatable=false

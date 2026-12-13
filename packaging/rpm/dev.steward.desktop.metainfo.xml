@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.steward.desktop</id>
+  <name>Steward</name>
+  <summary>Manage installed Linux applications</summary>
+  <description>
+    <p>Steward manages installed applications from supported Linux package sources in one desktop application.</p>
+    <p>It is an application manager, not an application store.</p>
+  </description>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <url type="homepage">https://github.com/bharathselvas/steward</url>
+  <url type="bugtracker">https://github.com/bharathselvas/steward/issues</url>
+  <developer id="io.github.bharathselvas">
+    <name>bharathselvas</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-13"/>
+  </releases>
+  <launchable type="desktop-id">dev.steward.desktop</launchable>
+  <provides>
+    <binary>steward</binary>
+  </provides>
+  <categories>
+    <category>System</category>
+    <category>Utility</category>
+  </categories>
+</component>
