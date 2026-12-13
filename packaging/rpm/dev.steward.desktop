@@ -8,4 +8,6 @@ Icon=dev.steward.desktop
 Terminal=false
 Categories=System;PackageManager;Utility;
 StartupNotify=true
+# The window reports this ID; without it the desktop shows a generic icon.
+StartupWMClass=dev.steward.desktop
 DBusActivatable=false
