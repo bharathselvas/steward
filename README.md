@@ -143,6 +143,14 @@ or later. See [LICENSE](LICENSE).
 
 ## Release status
 
-A release must be built with
-the pinned Flutter/Dart toolchain, tested as an RPM in an isolated Fedora 44
-environment, and accompanied by its generated release notes and checksums.
+The current release is **1.0.1**; see its
+[release notes](docs/releases/1.0.1.md), or [all releases](docs/releases/).
+
+Known limits: the RPM is not yet signed, and it has not yet had a clean
+install, upgrade and remove test on a fresh Fedora 44 machine.
+
+### Building a release
+
+Releases are built with Flutter 3.50.x / Dart 3.14.x using
+`scripts/package-rpm.sh`. The script checks the version against
+`rust/Cargo.toml` and requires matching release notes in `docs/releases/`.

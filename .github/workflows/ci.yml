@@ -43,3 +43,59 @@ jobs:
       - name: Test
         working-directory: apps/desktop
         run: flutter test
+
+  integration:
+    # These tests read the live system (RPM database, PackageKit, Flatpak), so
+    # they run in a Fedora container with a system bus and PackageKit started.
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:44
+      options: --privileged
+    env:
+      CARGO_HOME: /root/.cargo
+      RUSTUP_HOME: /root/.rustup
+    steps:
+      - name: System packages
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            git which xz unzip curl clang cmake ninja-build pkgconf-pkg-config \
+            gtk3-devel xorg-x11-server-Xvfb dbus-daemon PackageKit flatpak \
+            gcc gcc-c++ make gnome-calculator
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal
+          echo "/root/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.x
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            rust/target
+          key: integration-${{ hashFiles('rust/Cargo.lock', 'apps/desktop/pubspec.lock') }}
+      - name: Start system bus and PackageKit
+        run: |
+          mkdir -p /run/dbus
+          dbus-uuidgen --ensure
+          dbus-daemon --system --fork
+          /usr/libexec/packagekitd &
+          for _ in $(seq 1 30); do
+            pkcon get-roles >/dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          echo "PackageKit did not start" >&2
+          exit 1
+      - name: Dependencies
+        working-directory: apps/desktop
+        run: flutter pub get
+      - name: Integration tests
+        working-directory: apps/desktop
+        run: |
+          flutter config --enable-linux-desktop
+          for test in integration_test/*_test.dart; do
+            xvfb-run -a flutter test "$test" -d linux
+          done

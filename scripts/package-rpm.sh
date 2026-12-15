@@ -2,9 +2,10 @@
 set -euo pipefail
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-version="${1:-1.0.0}"
+cargo_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$repo_root/rust/Cargo.toml" | head -n1)"
+version="${1:-$cargo_version}"
 release="${2:-1}"
-build_number="${3:-1}"
+build_number="${3:-2}"
 release_notes="$repo_root/docs/releases/$version.md"
 work_dir="$(mktemp -d)"
 trap 'rm -rf -- "$work_dir"' EXIT
@@ -15,6 +16,10 @@ trap 'rm -rf -- "$work_dir"' EXIT
 }
 [[ "$release" =~ ^[0-9]+$ && "$build_number" =~ ^[0-9]+$ ]] || {
   echo "RPM release and Flutter build number must be positive integers." >&2
+  exit 1
+}
+[[ "$version" == "$cargo_version" ]] || {
+  echo "Version $version does not match rust/Cargo.toml ($cargo_version)." >&2
   exit 1
 }
 command -v flutter >/dev/null || {
